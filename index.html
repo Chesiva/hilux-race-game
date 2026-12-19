@@ -480,7 +480,7 @@ var CONFIG={
     namesTamil:['மின்னல் மீனா','வேக வேலு','புயல் பாண்டி'],
     namesEnglish:['Minnal Meena','Vega Velu','Puyal Pandi'],
     maxBumpSpeedDelta:1.2,  /* m/s max speed change from one car-to-car bump — never a launch */
-    bumpCooldown:0.25,      /* s between bump impulses per rival */
+    bumpCooldown:0.3,       /* s between bump SOUND/sparks only — positional separation NEVER waits for this */
     /* --- DUEL: sustained door-to-door side-by-side battle ---
        When you pull within duelRange metres (longitudinally) of a
        rival on asphalt, that rival eases into a DUEL for a random
@@ -498,24 +498,66 @@ var CONFIG={
     duelDuration:[2.5,4.5], /* s [min,max] a DUEL lasts once triggered */
     duelSpeedMatch:0.03,    /* rival speed matches yours within +-3% in a DUEL */
     duelCooldown:6.0,       /* s before the same rival can DUEL again (pass completes) */
-    carWidth:2.1,           /* m truck width; DUEL lane gap = carWidth + 1.1 */
-    lateralSoftness:5.5,    /* 1/s soft-rub spring — lower = gentler rubbing */
-    maxRubPush:2.4,         /* m/s cap on lateral rub push speed — never a bounce */
+    carWidth:2.076,         /* m MEASURED world width of the Hilux (Box3 at load; DUEL lane gap = carWidth + 1.1) */
+    carLength:5.305,        /* m MEASURED world length (Box3 at load, updated live in COLLIDER) */
+    minRivalGapMeters:16,   /* rivals closer than this in similar lanes: trailing rival eases + shifts lane (no 3-car roadblock) */
+    collisionSkin:0.08,     /* m extra gap the solid solver leaves between truck bodies */
+    solverIterations:4,     /* positional separation passes per fixed substep, all pairs, never cooldown-gated */
+    lateralSoftness:5.5,    /* legacy (soft-rub era); solid solver uses collisionSkin/solverIterations */
+    maxRubPush:2.4,         /* legacy cap, kept for config compatibility */
     draftRange:22,          /* m behind a rival where the slipstream starts building */
     draftBuildTime:1.4,     /* s tucked in behind to reach full DRAFT boost */
     draftBoostAccel:2.6,    /* m/s^2 extra shove at full DRAFT — raise = stronger slingshot */
     draftTopBonus:4.5,      /* m/s extra top speed at full DRAFT */
     rivals:[
       {role:'lead',    speedFactor:1.035,cornerFactor:1.07,brakeFactor:1.10,
-       accel:7.4,minTrailMeters:10,maxLeadMeters:32,stoppedSpeed:14}, /* மின்னல் மீனா */
+       accel:7.4,minTrailMeters:26,maxLeadMeters:36,stoppedSpeed:14}, /* மின்னல் மீனா: fast lead target +26..+36 ahead */
       {role:'defender',speedFactor:0.995,cornerFactor:1.02,brakeFactor:1.00,
-       accel:6.8,minTrailMeters:-4,maxLeadMeters:18,stoppedSpeed:12}, /* வேக வேலு */
+       accel:6.8,minTrailMeters:8,maxLeadMeters:16,stoppedSpeed:12}, /* வேக வேலு: next target +8..+16 ahead, open lane */
       {role:'chaser',  speedFactor:1.010,cornerFactor:1.04,brakeFactor:1.05,
-       accel:7.1,minTrailMeters:-18,maxLeadMeters:6,stoppedSpeed:10} /* புயல் பாண்டி */
+       accel:7.1,minTrailMeters:-16,maxLeadMeters:-10,stoppedSpeed:10} /* புயல் பாண்டி: rear chaser -16..-10 behind, mirrors */
     ]
   }
 };
 window.HILUX_CONFIG=CONFIG;
+/* Solid-collider dimensions MEASURED from the actual truck mesh once it
+   is loaded/scaled (updateWorldMatrix -> Box3 union in truck-local
+   space), never guessed from the raw .glb. Defaults below are the
+   measured Hilux size so collision is solid even before the model
+   lands; measureTruck() refreshes them for the fallback shell and
+   again for the real GLB. Capsule: 2 circles (front/rear axle),
+   radius = width*0.52, axle offset = length/2 - radius, so the
+   capsule exactly covers the measured body. */
+var COLLIDER={width:2.076,length:5.305,radius:2.076*0.52,
+  axle:5.305/2-2.076*0.52,source:'measured-default'};
+function measureTruck(root,source){
+  try{
+    root.updateWorldMatrix(true,true);
+    var inv=new THREE.Matrix4().copy(root.matrixWorld).invert();
+    var box=new THREE.Box3();box.makeEmpty();
+    var tmpB=new THREE.Box3(),tmpM=new THREE.Matrix4();
+    root.traverse(function(o){
+      if(!o.isMesh||!o.geometry)return;
+      if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+      tmpM.multiplyMatrices(inv,o.matrixWorld);
+      tmpB.copy(o.geometry.boundingBox).applyMatrix4(tmpM);
+      box.union(tmpB);
+    });
+    var sx=box.max.x-box.min.x,sz=box.max.z-box.min.z;
+    if(sx>0.5&&sz>1){
+      COLLIDER.width=sx;COLLIDER.length=sz;
+      COLLIDER.radius=sx*0.52;
+      COLLIDER.axle=Math.max(0.6,sz/2-COLLIDER.radius);
+      COLLIDER.source=source;
+      CONFIG.ai.carWidth=sx;CONFIG.ai.carLength=sz;
+      if(window.console)console.log('[Hilux collider] measured '+source+
+        ' width x length = '+sx.toFixed(3)+' x '+sz.toFixed(3)+
+        ' m, capsule radius '+COLLIDER.radius.toFixed(3)+
+        ' m, axle offset +-'+COLLIDER.axle.toFixed(3)+' m');
+    }
+  }catch(eMeasure){/* keep previous measured size: collision stays solid */}
+}
+window.HILUX_COLLIDER=COLLIDER;
 
 /* ================= Renderer / Scene ================= */
 var container=document.getElementById('game');
@@ -2069,6 +2111,7 @@ var model=null,wheels=[],frontPivots=[],carLoaded=false,fallbackGroup=null;
     wheels.push(wheel);if(wp[2])frontPivots.push(pivot);
   });
   bodyGroup.add(fallbackGroup);
+  measureTruck(fallbackGroup,'fallback-shell');
 })();
 var loadBar=document.getElementById('loadBar'),loadPct=document.getElementById('loadPct');
 var loadBadge=document.getElementById('loadBadge');
@@ -2163,6 +2206,7 @@ function installHilux(gltf){
   }catch(eWheels){wheels=[];frontPivots=[];}
   if(fallbackGroup){bodyGroup.remove(fallbackGroup);fallbackGroup=null;}
   bodyGroup.add(model);
+  measureTruck(model,'hilux-glb'); /* final world-scaled size -> solid collider */
   /* AI rivals swap their fallback shells for merged Hilux clones.
      Best-effort: a rival-visual failure must never break the player truck. */
   try{installRivalVisuals(model);}catch(eRivals){/* rivals keep fallback shells */}
@@ -3420,11 +3464,11 @@ el('btnSound').addEventListener('click',function(){
 /* Paint / grid / lane per rival; pace + personality live in
    CONFIG.ai.rivals (same order), names in CONFIG.ai.namesTamil. */
 var RIVAL_DEFS=[
-  {name:'Minnal Meena',paint:0xe39a26,dot:'#ffb02e',grid:15, lane:-4.3,baseLane:-2.6,
+  {name:'Minnal Meena',paint:0xe39a26,dot:'#ffb02e',grid:30, lane:-4.3,baseLane:-2.6,
    aggro:1.12,react:0.10,rough:0.24,cc:0.80},  /* sunset amber/gold, front row — lead racer */
-  {name:'Vega Velu',   paint:0x52779c,dot:'#6fa8dc',grid:7.5,lane: 4.3,baseLane: 2.7,
+  {name:'Vega Velu',   paint:0x52779c,dot:'#6fa8dc',grid:12, lane: 4.3,baseLane: 2.7,
    aggro:0.95,react:0.28,rough:0.38,cc:0.35},  /* matte slate blue — tight defender */
-  {name:'Puyal Pandi', paint:0xd7dce2,dot:'#eef2f7',grid:-8, lane:-4.3,baseLane:-0.6,
+  {name:'Puyal Pandi', paint:0xd7dce2,dot:'#eef2f7',grid:-13,lane:-4.3,baseLane:-0.6,
    aggro:1.08,react:0.16,rough:0.20,cc:0.90}   /* stealth white/silver, behind you — chaser */
 ];
 function rivalDisplayName(i){
@@ -3763,7 +3807,7 @@ RIVAL_DEFS.forEach(function(def,i){
     s:0,lap:1,total:0,speed:0,lane:def.lane,laneVel:0,wait:def.react,
     braking:1,wheelSpin:0,steerVis:0,accelSmooth:0,lastBump:-9,
     lastPassFx:-9,dustAcc:0,
-    active:true,_laneTarget:def.lane,_lift:1e9,_avoidAhead:false};
+    active:true,_laneTarget:def.lane,_lift:1e9,_avoidAhead:false,_solveLat:0};
   /* grounded contact shadow, shared material with the player truck */
   if(contactMat){
     var contact=new THREE.Mesh(rivalContactGeo,contactMat);
@@ -4037,7 +4081,7 @@ function resetRivals(){
    cap is continuous in ds (no step when crossing a threshold). */
 function avoidOther(r,otherS,otherLane,otherSpeed){
   var ds=circularGapMeters(otherS,r.s),dl=otherLane-r.lane;
-  if(ds>4.5&&ds<18&&Math.abs(dl)<3.0){
+  if(ds>3.5&&ds<18&&Math.abs(dl)<3.0){ /* same lane ahead (incl. inside 12 m): steer to the clear lane */
     /* car ahead in my line: shift lane to steer around it */
     var side=r.lane>=otherLane?1:-1;
     var want=otherLane+side*3.15;
@@ -4093,132 +4137,206 @@ function playBump(intensity){
   src.connect(bp);bp.connect(ng);ng.connect(masterGain);src.start(t);
 }
 
-/* --- car-to-car glancing collision: two circles per truck (axles) --- */
-function checkPair(ax,az,ah,bx,bz,bh){
+/* --- SOLID car-to-car collision: 2-circle capsule per truck -------
+   AUDIT of the old clipping bug (why cars passed INSIDE each other):
+   (a) YES, in effect: a rival's (x,z) is rebuilt every AI step by
+       poseRival() from (s, lane). The old collision only nudged
+       `lane` by a capped rub velocity and NEVER updated `s`, so any
+       longitudinal overlap (rear-ending) was simply not represented
+       in rival state and the next poseRival erased it.
+   (b) NO: separation was not cooldown-gated (only the thud was) —
+       but separation was only a soft velocity spring capped at
+       maxRubPush 2.4 m/s with the forward component multiplied by
+       0.08. At any real closing speed the trucks interpenetrated
+       faster than the spring could push them apart, then passed
+       through each other. There was NO positional push-out at all.
+   (c) NO: the hardcoded radius 1.05 / axle 1.55 was already close
+       to the real truck (measured 2.076 x 5.305 m, no extra scale
+       is applied to the GLB). Now measured live via Box3 anyway.
+   (d) NO: DUEL already allowed only one rival at a time; kept, and
+       tightened so only the single CLOSEST rival may enter.
+   FIX: true positional separation, 4 solver iterations EVERY fixed
+   substep across ALL pairs (player<->rival and rival<->rival),
+   never gated by the 0.3 s bump cooldown (that gates sound/sparks
+   only). Each push on a rival is immediately synced back into
+   (r.s, r.lane) and re-posed, so the next AI step can never snap
+   it back inside another truck. Barrier precedence: a truck pinned
+   against a barrier takes 0% of the push, the other takes 100%.
+   Velocity response removes closing speed gently (split between
+   both trucks, rival speed/laneVel updated in spline terms) so
+   there is no teleport forward and no ping-pong against Gas.
+   Zero allocations: SOLVE_CARS descriptors are pre-allocated. */
+var SOLVE_CARS=[
+  {rival:null,x:0,z:0,heading:0,vx:0,vz:0,lane:0,norX:0,norZ:1,active:true},
+  {rival:null,x:0,z:0,heading:0,vx:0,vz:0,lane:0,norX:0,norZ:1,active:false},
+  {rival:null,x:0,z:0,heading:0,vx:0,vz:0,lane:0,norX:0,norZ:1,active:false},
+  {rival:null,x:0,z:0,heading:0,vx:0,vz:0,lane:0,norX:0,norZ:1,active:false}
+];
+function syncSolveCars(){
+  var c=SOLVE_CARS[0];
+  c.rival=null;c.active=true;
+  c.x=pos.x;c.z=pos.z;c.heading=heading;
+  c.vx=vel.x;c.vz=vel.z;c.lane=lateral;
+  c.norX=_ts.nx;c.norZ=_ts.nz;
+  for(var i=0;i<3;i++){
+    var r=rivals[i],d=SOLVE_CARS[i+1];
+    d.rival=r;d.active=!!(r&&r.active);
+    if(!d.active)continue;
+    d.x=r.pos.x;d.z=r.pos.z;d.heading=r.heading;
+    d.vx=r.vx;d.vz=r.vz;d.lane=r.lane;
+    d.norX=r.norX;d.norZ=r.norZ;
+    r._solveLat=0;
+  }
+}
+/* deepest capsule-circle penetration of A vs B; _col.n = A -> B */
+function capsulePen(a,b){
   _col.pen=0;_col.nx=0;_col.nz=0;
-  var afx=Math.sin(ah),afz=Math.cos(ah),bfx=Math.sin(bh),bfz=Math.cos(bh);
+  var afx=Math.sin(a.heading),afz=Math.cos(a.heading);
+  var bfx=Math.sin(b.heading),bfz=Math.cos(b.heading);
+  var ax=COLLIDER.axle,rr=COLLIDER.radius*2,rr2=rr*rr;
   for(var i=-1;i<=1;i+=2)for(var j=-1;j<=1;j+=2){
-    var dx=(bx+bfx*1.55*j)-(ax+afx*1.55*i);
-    var dz=(bz+bfz*1.55*j)-(az+afz*1.55*i);
+    var dx=(b.x+bfx*ax*j)-(a.x+afx*ax*i);
+    var dz=(b.z+bfz*ax*j)-(a.z+afz*ax*i);
     var d2=dx*dx+dz*dz;
-    if(d2<4.41&&d2>0.0001){ /* (1.05+1.05)^2 */
-      var d=Math.sqrt(d2),pen=2.10-d;
-      if(pen>_col.pen){_col.pen=pen;_col.nx=dx/d;_col.nz=dz/d;}
+    if(d2<rr2){
+      if(d2<0.000001){ /* centres coincident: push along A's side */
+        if(rr>_col.pen){_col.pen=rr;_col.nx=afz;_col.nz=-afx;}
+      }else{
+        var d=Math.sqrt(d2),pen=rr-d;
+        if(pen>_col.pen){_col.pen=pen;_col.nx=dx/d;_col.nz=dz/d;}
+      }
     }
   }
   return _col.pen;
 }
-/* SILKY SOFT COLLISION & RUBBING: contact is a damped lateral spring,
-   never an instant position kick or velocity spike. Overlap depth sets
-   a target separating speed (pen x CONFIG.ai.lateralSoftness, capped
-   at maxRubPush m/s); each truck's rub velocity eases toward that
-   target with frame-rate-independent exponential smoothing and fades
-   back to zero after contact, so door-to-door rubbing feels heavy and
-   metallic instead of jerky. Longitudinal speed shed is a capped rate
-   per physics substep — touching a rival can never launch either
-   truck. Micro-shake + sparks scale with rub force and fade smoothly. */
-var _rubTX=0,_rubTZ=0; /* player rub target accumulator (pre-allocated) */
+/* is this car pinned at a barrier on the side the push would move it?
+   pushX/pushZ = direction this car would be moved. */
+function solvePinned(c,pushX,pushZ){
+  var lim=c.rival?8.3:(WALL-1.5);
+  if(Math.abs(c.lane)<lim)return false;
+  var sgn=c.lane>=0?1:-1;
+  return (pushX*c.norX*sgn+pushZ*c.norZ*sgn)>0.25;
+}
+function applySolveMove(c,dx,dz){
+  if(dx===0&&dz===0)return;
+  c.x+=dx;c.z+=dz;
+  if(c.rival){
+    var r=c.rival;
+    /* CRITICAL SYNC-BACK: fold the world push into spline state
+       (s = longitudinal, lane = lateral), then re-pose from it. */
+    var ds=dx*r.tanX+dz*r.tanZ;
+    var dl=dx*r.norX+dz*r.norZ;
+    r.s+=ds;
+    if(r.s>=trackLen){r.s-=trackLen;r.lap++;}
+    else if(r.s<0){r.s+=trackLen;r.lap--;}
+    r.total=(r.lap-1)*trackLen+r.s;
+    r.lane=Math.max(-8.6,Math.min(8.6,r.lane+dl));
+    r._solveLat+=dl;
+    poseRival(r);
+    c.x=r.pos.x;c.z=r.pos.z;c.heading=r.heading;
+    c.lane=r.lane;c.norX=r.norX;c.norZ=r.norZ;
+  }else{
+    pos.x=c.x;pos.z=c.z;
+  }
+}
+function applySolveVelocity(c,dvx,dvz){
+  c.vx+=dvx;c.vz+=dvz;
+  if(c.rival){
+    var r=c.rival;
+    r.speed=Math.max(0,Math.min(CONFIG.engine.maxSpeed*1.18,
+      r.speed+dvx*r.tanX+dvz*r.tanZ));
+    var dlv=dvx*r.norX+dvz*r.norZ;
+    r.laneVel=Math.max(-3.2,Math.min(3.2,r.laneVel+dlv));
+    r.vx=r.tanX*r.speed+r.norX*(r.laneVel+r.rubVel);
+    r.vz=r.tanZ*r.speed+r.norZ*(r.laneVel+r.rubVel);
+  }else{
+    vel.x+=dvx;vel.z+=dvz;
+  }
+}
 function collideRivals(dt){
-  var i,j,r,A=CONFIG.ai;
-  _rubTX=0;_rubTZ=0;
-  for(i=0;i<rivals.length;i++)rivals[i]._rubT=0;
-  /* player vs each rival */
-  for(i=0;i<rivals.length;i++){
-    r=rivals[i];if(!r.active)continue;
-    if(checkPair(pos.x,pos.z,heading,r.pos.x,r.pos.z,r.heading)<=0)continue;
-    var nx=_col.nx,nz=_col.nz,pen=_col.pen;
-    var closing=(vel.x-r.vx)*nx+(vel.z-r.vz)*nz;
-    /* spring push speed from overlap, capped — gentle, proportional */
-    var push=Math.min(pen*A.lateralSoftness,A.maxRubPush);
-    /* decompose vs the rival's road direction: full sideways push,
-       only a whisper of forward push (glancing, never a shove ahead) */
-    var sideC=nx*r.norX+nz*r.norZ,fwdC=nx*r.tanX+nz*r.tanZ;
-    /* impulse projected primarily LATERALLY (forward component ~zero):
-       side-by-side contact can never shove either truck forward/back */
-    var px=(r.norX*sideC+r.tanX*fwdC*0.08)*push;
-    var pz=(r.norZ*sideC+r.tanZ*fwdC*0.08)*push;
-    _rubTX-=px*0.55;_rubTZ-=pz*0.55;      /* your truck eases away */
-    r._rubT+=sideC*push*0.55;             /* rival eases away in its lane */
-    /* Speed shed ONLY from real closing speed, capped. The old pen term
-       bled speed every substep while merely overlapping at matched
-       speed, throttle re-accelerated, and both trucks sawtoothed
-       forward/backward through the whole DUEL. Matched-speed rubbing
-       now sheds exactly zero. */
-    var shed=Math.min(Math.max(0,closing)*0.5,
-                      A.maxBumpSpeedDelta*2.0)*dt;
-    if(shed>0){
-      vel.multiplyScalar(Math.exp(-shed*0.35));
-      r.speed=Math.max(0,r.speed-shed*0.45);
-    }
-    /* shake only on a genuine closing hit, then it decays — the old
-       code re-armed shake every substep of contact, so the camera
-       vibrated continuously while simply driving beside a rival */
-    if(!REDUCED_MOTION&&closing>0.8)
-      shake=Math.max(shake,Math.min(0.05,closing*0.012));
-    r.sparkAcc+=pen*dt*16;
-    if(r.sparkAcc>=1&&pen>0.06){
-      r.sparkAcc=0;
-      spawnBurst((pos.x+r.pos.x)/2,pos.y+0.55,(pos.z+r.pos.z)/2,
-        2,1.0,0.62,0.22,2.2,1.1);        /* pooled spark trickle */
-    }
-    /* harder hit: one thud, on cooldown, still capped */
-    if(closing>1.2&&aiClock-r.lastBump>=Math.max(A.bumpCooldown,0.4)){
-      r.lastBump=aiClock;
-      if(!REDUCED_MOTION)
-        shake=Math.max(shake,Math.min(0.15,0.04+closing*0.015));
-      suspVelY+=Math.min(closing,6)*0.006;
-      playBump(Math.min(1,0.28+closing/10)); /* low-pass metallic thud */
-      hapticPulse(24,true); /* rival thud in your hands */
-      spawnBurst((pos.x+r.pos.x)/2,pos.y+0.55,(pos.z+r.pos.z)/2,
-        6,1.0,0.62,0.22,3.0,1.4);
-    }
-  }
-  /* rival vs rival: same soft spring, sideways in each lane */
-  for(i=0;i<rivals.length;i++)for(j=i+1;j<rivals.length;j++){
-    var a=rivals[i],b=rivals[j];
+  var A=CONFIG.ai,i,j,iter;
+  syncSolveCars();
+  /* ---- velocity + FX pass (once per substep): remove closing speed
+     gently, split between both trucks; thud/sparks/haptics on the
+     0.3 s cooldown, separation below NEVER waits for it ---- */
+  for(i=0;i<4;i++)for(j=i+1;j<4;j++){
+    var a=SOLVE_CARS[i],b=SOLVE_CARS[j];
     if(!a.active||!b.active)continue;
-    if(checkPair(a.pos.x,a.pos.z,a.heading,b.pos.x,b.pos.z,b.heading)<=0)continue;
-    var nx2=_col.nx,nz2=_col.nz,pen2=_col.pen;
-    var push2=Math.min(pen2*A.lateralSoftness,A.maxRubPush)*0.5;
-    var sideA=nx2*a.norX+nz2*a.norZ,sideB=nx2*b.norX+nz2*b.norZ;
-    a._rubT-=sideA*push2;
-    b._rubT+=sideB*push2;
-    var closing2=(a.vx-b.vx)*nx2+(a.vz-b.vz)*nz2;
-    var shed2=Math.min(Math.max(0,closing2)*0.5,
-                       A.maxBumpSpeedDelta*1.5)*dt;
-    a.speed=Math.max(0,a.speed-shed2);
-    b.speed=Math.max(0,b.speed-shed2);
-    var dxp=a.pos.x-pos.x,dzp=a.pos.z-pos.z;
-    if(closing2>2.2&&dxp*dxp+dzp*dzp<1024&&aiClock-lastRivalBumpSnd>0.4){
-      lastRivalBumpSnd=aiClock;playBump(0.3);
-      spawnBurst((a.pos.x+b.pos.x)/2,a.pos.y+0.55,(a.pos.z+b.pos.z)/2,
-        5,0.85,0.66,0.42,2.6,1.2);
+    if(capsulePen(a,b)<=0)continue;
+    var nx=_col.nx,nz=_col.nz,pen=_col.pen;
+    var closing=(a.vx-b.vx)*nx+(a.vz-b.vz)*nz;
+    if(closing>0){
+      var pinA=solvePinned(a,-nx,-nz),pinB=solvePinned(b,nx,nz);
+      var wA=pinA?0:(pinB?1:0.5),wB=pinB?0:(pinA?1:0.5);
+      var dv=closing*0.55; /* inelastic, spread over ~3 substeps */
+      applySolveVelocity(a,-nx*dv*wA,-nz*dv*wA);
+      applySolveVelocity(b, nx*dv*wB, nz*dv*wB);
+    }
+    var playerHit=(i===0);
+    if(playerHit){
+      var r=b.rival;
+      if(!REDUCED_MOTION&&closing>0.8)
+        shake=Math.max(shake,Math.min(0.05,closing*0.012));
+      r.sparkAcc+=pen*dt*16;
+      if(r.sparkAcc>=1&&pen>0.05){
+        r.sparkAcc=0;
+        spawnBurst((pos.x+r.pos.x)/2,pos.y+0.55,(pos.z+r.pos.z)/2,
+          2,1.0,0.62,0.22,2.2,1.1);
+      }
+      if(closing>1.2&&aiClock-r.lastBump>=Math.max(A.bumpCooldown,0.3)){
+        r.lastBump=aiClock;
+        if(!REDUCED_MOTION)
+          shake=Math.max(shake,Math.min(0.15,0.04+closing*0.015));
+        suspVelY+=Math.min(closing,6)*0.006;
+        playBump(Math.min(1,0.28+closing/10));
+        hapticPulse(24,true);
+        spawnBurst((pos.x+r.pos.x)/2,pos.y+0.55,(pos.z+r.pos.z)/2,
+          6,1.0,0.62,0.22,3.0,1.4);
+      }
+    }else if(closing>2.2){
+      var dxp=a.x-pos.x,dzp=a.z-pos.z;
+      if(dxp*dxp+dzp*dzp<1024&&aiClock-lastRivalBumpSnd>0.4){
+        lastRivalBumpSnd=aiClock;playBump(0.3);
+        spawnBurst((a.x+b.x)/2,a.rival.pos.y+0.55,(a.z+b.z)/2,
+          5,0.85,0.66,0.42,2.6,1.2);
+      }
     }
   }
-  /* integrate rub velocities: ease toward spring target on contact,
-     fade to zero over ~0.15 s after — position only ever moves by
-     rubVel*dt, so separation is always continuous, never a teleport. */
-  var rubLen=Math.sqrt(_rubTX*_rubTX+_rubTZ*_rubTZ);
-  var rubCap=A.maxRubPush*0.7;
-  if(rubLen>rubCap){_rubTX*=rubCap/rubLen;_rubTZ*=rubCap/rubLen;}
-  var rubK=1-Math.exp(-dt*13);
-  playerRubVelX+=(_rubTX-playerRubVelX)*rubK;
-  playerRubVelZ+=(_rubTZ-playerRubVelZ)*rubK;
-  if(playerRubVelX*playerRubVelX+playerRubVelZ*playerRubVelZ>0.000004){
-    /* one clean positional resolve per substep; the visual group is
-       blended prev->curr by the frame loop (curr snapshot after AI) */
-    pos.x+=playerRubVelX*dt;pos.z+=playerRubVelZ*dt;
-    nearestOnTrack();pos.y=_ts.y;
-    speed=vel.x*Math.sin(heading)+vel.z*Math.cos(heading);
+  /* ---- positional separation: 4 iterations, EVERY substep ---- */
+  var iters=Math.max(1,Math.round(A.solverIterations||4));
+  var skin=A.collisionSkin||0.08;
+  for(iter=0;iter<iters;iter++){
+    for(i=0;i<4;i++)for(j=i+1;j<4;j++){
+      var ca=SOLVE_CARS[i],cb=SOLVE_CARS[j];
+      if(!ca.active||!cb.active)continue;
+      if(capsulePen(ca,cb)<=0)continue;
+      var cnx=_col.nx,cnz=_col.nz;
+      var corr=_col.pen+skin;
+      var pA=solvePinned(ca,-cnx,-cnz),pB=solvePinned(cb,cnx,cnz);
+      var swA=pA?0:(pB?1:0.5),swB=pB?0:(pA?1:0.5);
+      applySolveMove(ca,-cnx*corr*swA,-cnz*corr*swA);
+      applySolveMove(cb, cnx*corr*swB, cnz*corr*swB);
+    }
   }
+  /* ---- settle player + rivals back onto the road surface ---- */
+  nearestOnTrack();
+  if(Math.abs(lateral)>WALL-0.98){ /* never shoved through a wall */
+    var sgn=lateral>=0?1:-1;
+    pos.x=_ts.cx+_ts.nx*(WALL-0.98)*sgn;
+    pos.z=_ts.cz+_ts.nz*(WALL-0.98)*sgn;
+    nearestOnTrack();
+  }
+  pos.y=_ts.y;
+  speed=vel.x*Math.sin(heading)+vel.z*Math.cos(heading);
+  playerRubVelX*=Math.exp(-dt*10);playerRubVelZ*=Math.exp(-dt*10);
   for(i=0;i<rivals.length;i++){
-    r=rivals[i];if(!r.active)continue;
-    var rubT=Math.max(-A.maxRubPush,Math.min(A.maxRubPush,r._rubT));
-    r.rubVel+=(rubT-r.rubVel)*rubK;
-    if(Math.abs(r.rubVel)>0.004){
-      r.lane=Math.max(-8.4,Math.min(8.4,r.lane+r.rubVel*dt));
-      poseRival(r);orientRival(r,dt,false);
-    }else r.rubVel=0;
+    var rr2=rivals[i];if(!rr2.active)continue;
+    /* rub lean for orientRival: smoothed lateral solver movement */
+    var rubT=Math.max(-2.4,Math.min(2.4,
+      rr2._solveLat/Math.max(dt,0.004)*0.35));
+    rr2.rubVel+=(rubT-rr2.rubVel)*(1-Math.exp(-dt*10));
+    if(Math.abs(rr2.rubVel)<0.004&&rr2._solveLat===0)rr2.rubVel=0;
+    poseRival(rr2);orientRival(rr2,dt,false);
   }
 }
 
@@ -4252,6 +4370,16 @@ function circularGapMeters(rivalS,playerS){
 function updateAI(dt){
   aiClock+=dt;
   var A=CONFIG.ai,pt=playerProgress(),playerSpeed=speed;
+  /* ONLY ONE DUEL, and only the single CLOSEST rival on asphalt may
+     enter it; the other two stay in staggered formation bands. */
+  var closestDuel=-1,closestDuelGap=1e9;
+  for(var ci=0;ci<rivals.length;ci++){
+    if(!rivals[ci].active)continue;
+    var cg=Math.abs(circularGapMeters(rivals[ci].s,pt));
+    if(cg<closestDuelGap&&Math.abs(rivals[ci].lane-lateral)<7.5){
+      closestDuelGap=cg;closestDuel=ci;
+    }
+  }
   for(var i=0;i<rivals.length;i++){
     var r=rivals[i];if(!r.active)continue;
     snapshotRivalPose(r,true); /* prev pose for render interpolation */
@@ -4275,7 +4403,7 @@ function updateAI(dt){
          Math.abs(gapMeters)>A.duelRange+10){
         r.duelTimer=0;r.duelCooldown=A.duelCooldown;
       }
-    }else if(state==='racing'&&!offTrack&&playerSpeed>11&&r.speed>9&&
+    }else if(i===closestDuel&&state==='racing'&&!offTrack&&playerSpeed>11&&r.speed>9&&
              Math.abs(playerSpeed-r.speed)<6.5&&
              r.duelCooldown<=0&&Math.abs(gapMeters)<=A.duelRange&&
              Math.abs(r.lane-lateral)<7.5){
@@ -4324,8 +4452,14 @@ function updateAI(dt){
     }else if(gapMeters<cfg.minTrailMeters){
       /* too far behind: boost smoothly toward 124% of your speed
          (at least 24, at most 115% of top speed, corner-safe) */
-      var boostCap=Math.min(CONFIG.engine.maxSpeed*1.15,
-                            Math.max(playerSpeed*1.24,24));
+      /* Ahead-band rivals (Velu/Meena) boost only mildly when you
+         close inside their band, so a faster player can still catch
+         and pass them one by one; the rear chaser (Pandi) boosts
+         hard to regain his mirror-pressure band. Smooth speed only. */
+      var boostCap=cfg.minTrailMeters>=0
+        ?Math.min(CONFIG.engine.maxSpeed*1.05,playerSpeed*1.03+2)
+        :Math.min(CONFIG.engine.maxSpeed*1.15,
+                  Math.max(playerSpeed*1.24,24));
       boostCap=Math.min(boostCap,Math.max(cornerAllowed*1.08,targetSpeed));
       var boostAmt=1-Math.exp(-(cfg.minTrailMeters-gapMeters)/leashScale);
       if(boostCap>targetSpeed)
@@ -4361,6 +4495,26 @@ function updateAI(dt){
     for(var j=0;j<rivals.length;j++){
       if(j===i||!rivals[j].active)continue;
       avoidOther(r,rivals[j].s,rivals[j].lane,rivals[j].speed);
+    }
+    /* Rival-to-rival minimum spacing (minRivalGapMeters): if another
+       rival is ahead within the gap in a similar lane, the trailing
+       rival smoothly eases (lift cap) and shifts lane, so the three
+       trucks stay staggered and never form a roadblock. */
+    var minGap=A.minRivalGapMeters||16;
+    for(var sj=0;sj<rivals.length;sj++){
+      if(sj===i||!rivals[sj].active)continue;
+      var dsR=circularGapMeters(rivals[sj].s,r.s);
+      var dlR=rivals[sj].lane-r.lane;
+      if(dsR>0&&dsR<minGap&&Math.abs(dlR)<3.6){
+        var capS=rivals[sj].speed+Math.max(-3,(dsR-minGap)*0.45);
+        if(capS<r._lift)r._lift=Math.max(6,capS);
+        if(dsR<12&&!r._avoidAhead){
+          var shiftSide=r.lane>=rivals[sj].lane?1:-1;
+          var wantLane=rivals[sj].lane+shiftSide*3.4;
+          if(wantLane>7.3||wantLane<-7.3)wantLane=rivals[sj].lane-shiftSide*3.4;
+          r._laneTarget=Math.max(-7.3,Math.min(7.3,wantLane));
+        }
+      }
     }
     if(r.duel>0.001){
       /* parallel lane hold: clean carWidth+1.1 m gap beside you,
