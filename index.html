@@ -82,18 +82,23 @@
   .tbtn { pointer-events:auto; position:absolute; display:flex; align-items:center; justify-content:center;
     width:78px; height:78px; border-radius:50%; border:2px solid rgba(255,200,140,.5);
     background:rgba(15,12,34,.45); color:#ffe3ba; font-size:30px; font-weight:900; cursor:pointer;
-    touch-action:none; }
-  .tbtn.on { background:rgba(255,140,40,.55); color:#fff; }
+    touch-action:none; transform-origin:center;
+    /* pressed feedback is compositor-only (transform + shadow): no layout */
+    transition:transform .07s ease-out, box-shadow .07s ease-out, background-color .07s ease-out; }
+  .tbtn.on { background:rgba(255,140,40,.55); color:#fff; transform:scale(.92);
+    box-shadow:0 0 20px rgba(255,150,50,.55), inset 0 0 14px rgba(255,210,150,.45); }
   #btnLeft  { left:16px;  bottom:calc(26px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px))); }
   #btnRight { left:110px; bottom:calc(26px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px))); }
   #btnGas   { right:16px; bottom:calc(26px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
     width:92px; height:92px; font-size:15px; letter-spacing:1px;
     background:rgba(30,90,40,.5); border-color:rgba(140,255,170,.55); color:#d8ffe2; }
-  #btnGas.on { background:rgba(46,180,80,.65); }
+  #btnGas.on { background:rgba(46,180,80,.65);
+    box-shadow:0 0 22px rgba(70,230,120,.55), inset 0 0 14px rgba(190,255,210,.45); }
   #btnBrake { right:122px; bottom:calc(26px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
     font-size:14px; letter-spacing:1px; background:rgba(110,26,26,.5);
     border-color:rgba(255,150,140,.55); color:#ffe0da; }
-  #btnBrake.on { background:rgba(200,50,40,.65); }
+  #btnBrake.on { background:rgba(200,50,40,.65);
+    box-shadow:0 0 22px rgba(255,80,60,.55), inset 0 0 14px rgba(255,200,190,.45); }
   #btnPause { pointer-events:auto; position:absolute; top:calc(86px + env(safe-area-inset-top,0px)); right:12px;
     width:44px; height:44px; border-radius:10px; border:1px solid rgba(255,200,140,.5);
     background:rgba(12,10,28,.55); color:#ffe3ba; font-size:17px; font-weight:900; cursor:pointer; }
@@ -278,10 +283,36 @@ var CONFIG={
            raise curveBankingDeg for more camber in the sweepers. --- */
     slopeGravity:9.8,     /* m/s^2 gravity along the road slope: accel = -sin(slopePitch)*slopeGravity */
     curveBankingDeg:8,    /* deg max inward camber in Sweeper 1 / Sweeper 2 (from local curvature) */
-    yawOffset:0           /* rad visual heading offset shared by YOUR Hilux and every AI rival:
+    yawOffset:0,          /* rad visual heading offset shared by YOUR Hilux and every AI rival:
                              both chassis bases are built from heading+yawOffset, and rival
                              heading itself is strictly atan2(tangent.x,tangent.z) — so all
                              4 trucks face down the road from frame 0. Leave at 0. */
+    /* --- SIMCADE heavy-truck feel (touch + keyboard) ---
+       steerCurveExp: progressive steering curve exponent. A quick tap
+         gives fine, planted corrections; holding builds full lock.
+         RAISE (1.6-1.8) = even heavier/finer first touch; 1.0 = old
+         linear, twitchier steering.
+       trailBrakeTurnBonus: extra front turn-in bite (fraction) at full
+         forward weight transfer — braking / lifting off Gas into a
+         corner. RAISE (0.30) = sharper trail-braking nose-in;
+         lower (0.10) = calmer, more understeer on entry.
+       yawInertia: angular mass of the ~2-ton truck. RAISE (0.55) =
+         heavier, slower yaw build (weighty steering); lower (0.15) =
+         snappier, lighter rotation. Unwinding/counter-steer stays
+         crisp either way, so S-bends and catches never feel lazy.
+       stabilityDamping: anti-spin / traction assist strength.
+         LOWER (0.4) = more controlled rear drift slide on hard fast
+         turns; RAISE (1.6) = planted, slide killed early. 1.0 = stock.
+       slipLimitDeg: slip angle where the stability assist starts
+         damping yaw + adding lateral grip (post-impact spin guard).
+       hapticsEnabled: mobile micro-vibration (kerb tick, wall/rival
+         thud). Set false to silence the motor completely. --- */
+    steerCurveExp:1.45,
+    trailBrakeTurnBonus:0.22,
+    yawInertia:0.35,
+    stabilityDamping:1.0,
+    slipLimitDeg:20,
+    hapticsEnabled:true
   },
   /* --- Cinematic film look (anti-plastic pass) ---
      filmGrain: 0 = off, 0.07 subtle, 0.12 heavy.
@@ -2430,6 +2461,13 @@ var pos=new THREE.Vector3(),heading=0,speed=0,steer=0,steerVis=0,wheelSpin=0;
 var vel=new THREE.Vector3(),yawRate=0,steerAngle=0,accelSmooth=0,driftAmt=0;
 var pitchVel=0,rollVel=0,suspPhase=0,gear=0,rpm01=0.18,onKerb=false;
 var suspY=0,suspVelY=0,latAccelNow=0,slipNow=0;   /* suspension spring + slip for audio/particles */
+/* SIMCADE feel state (all plain numbers, zero per-frame allocation):
+   steerCurve = progressive-curve steering (-1..1) from the raw ramp;
+   loadTransfer = front/rear weight shift (-1 rear .. +1 front),
+   smoothed from longitudinal accel/brake/gas; latGSmooth = smoothed
+   lateral G (m/s^2) driving body roll, camera lag and tyre audio;
+   slipAngleDeg = velocity-vs-nose angle for the stability assist. */
+var steerCurve=0,loadTransfer=0,latGSmooth=0,slipAngleDeg=0;
 /* pre-allocated temps: zero THREE allocations inside physics/camera loops */
 var _f=new THREE.Vector3(),_side=new THREE.Vector3(),_rel=new THREE.Vector3(),
     _out=new THREE.Vector3(),_cf=new THREE.Vector3(),_cside=new THREE.Vector3();
@@ -2438,6 +2476,22 @@ var nearIdx=0,lateral=0,offTrack=false,shake=0;
 var lap=1,lapStart=0,raceStart=0,lapTimes=[],bestLap=null,passedHalf=false,raceTime=0,lapTimeNow=0;
 var countdownT=0,countShown=-1,menuAngle=0,finishShown=false,pausedFrom='racing';
 var input={left:false,right:false,gas:false,brake:false};
+/* --- mobile micro-haptics: ultra-light kerb tick + crisp thud pulse.
+   Guarded (no vibrate API / disabled / throws = silent no-op) with
+   separate cooldowns so a kerb tick can never swallow a wall thud. --- */
+var lastHapticTick=0,lastHapticThud=0;
+function hapticPulse(ms,strong){
+  if(!CONFIG.car.hapticsEnabled)return;
+  var now=performance.now();
+  if(strong){
+    if(now-lastHapticThud<130)return;
+    lastHapticThud=now;lastHapticTick=now;
+  }else{
+    if(now-lastHapticTick<175)return;
+    lastHapticTick=now;
+  }
+  try{ if(navigator.vibrate)navigator.vibrate(ms); }catch(e){}
+}
 /* cinematic chase state, written by updateAI, read by physics/camera/audio */
 var draftAmount=0,draftActive=false,fovPunch=0;
 /* DUEL camera swell: duelTargetAmt is set by updateAI (1 while running
@@ -2542,6 +2596,7 @@ function resetCar(){
   var s=startPose();
   pos.copy(s.p);heading=s.h;speed=0;steer=0;nearIdx=s.idx;lateral=0;
   vel.set(0,0,0);yawRate=0;steerAngle=0;accelSmooth=0;driftAmt=0;
+  steerCurve=0;loadTransfer=0;latGSmooth=0;slipAngleDeg=0;
   bodyRoll=0;bodyPitch=0;pitchVel=0;rollVel=0;suspY=0;suspVelY=0;latAccelNow=0;slipNow=0;
   sampleTrackAt(pos.x,pos.z,nearIdx,_ts);
   nearIdx=_ts.idx;lateral=_ts.lateral;pos.y=_ts.y;
@@ -2817,11 +2872,21 @@ function updateAudio(){
     rivalGain.gain.setTargetAtTime(
       rp*rp*0.075+rivalRoarBoost*0.05,t,0.09);
   }
-  if(squealGain){ /* only when lateral slip is real, on asphalt */
-    var sq=0;
-    if(state==='racing'&&!offTrack&&Math.abs(speed)>8&&driftAmt>2.6)
-      sq=Math.min(CONFIG.audio.squealVolume,(driftAmt-2.6)*0.014);
-    squealFilter.frequency.setTargetAtTime(860+driftAmt*55,t,0.06);
+  if(squealGain){ /* tyre scrub from REAL lateral G: starts as a soft
+       loaded-rubber hum past ~0.5 g, brightens into a squeal near the
+       limit — an audible gauge of how hard you are pushing. Genuine
+       lateral slip (drift) still drives it to full squeal. */
+    var sq=0,latG01=0;
+    if(state==='racing'&&!offTrack&&Math.abs(speed)>8){
+      latG01=Math.max(0,Math.min(1,(Math.abs(latGSmooth)-5.0)/9.5));
+      var hum=Math.pow(latG01,1.6)*CONFIG.audio.squealVolume*0.6;
+      var slipSq=driftAmt>2.6?
+        Math.min(CONFIG.audio.squealVolume,(driftAmt-2.6)*0.014):0;
+      sq=Math.max(hum,slipSq);
+    }
+    squealFilter.frequency.setTargetAtTime(
+      600+latG01*560+driftAmt*38,t,0.06);
+    squealFilter.Q.setTargetAtTime(2.2+latG01*6.5,t,0.08);
     squealGain.gain.setTargetAtTime(soundOn?sq:0,t,0.05);
   }
   if(gravelGain){ /* crunchy grass/dirt rumble off track */
@@ -3039,8 +3104,15 @@ bindBtn('btnGas','gas');bindBtn('btnBrake','brake');
 
 var keyMap={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',
             ArrowUp:'gas',KeyW:'gas',ArrowDown:'brake',KeyS:'brake'};
+/* keyboard presses light the same touch buttons (pressed-scale/glow),
+   so desktop driving gets the identical physical feedback */
+var btnForKey={left:'btnLeft',right:'btnRight',gas:'btnGas',brake:'btnBrake'};
 window.addEventListener('keydown',function(e){
-  if(keyMap[e.code]){input[keyMap[e.code]]=true;e.preventDefault();initAudio();}
+  if(keyMap[e.code]){
+    input[keyMap[e.code]]=true;
+    el(btnForKey[keyMap[e.code]]).classList.add('on');
+    e.preventDefault();initAudio();
+  }
   if(e.code==='KeyP'||e.code==='Escape')togglePause();
   if(e.code==='KeyR'&&state==='racing')resetToTrack();
   if(e.code==='Space'||e.code==='Enter'){
@@ -3050,7 +3122,16 @@ window.addEventListener('keydown',function(e){
   }
 });
 window.addEventListener('keyup',function(e){
-  if(keyMap[e.code])input[keyMap[e.code]]=false;
+  if(keyMap[e.code]){
+    input[keyMap[e.code]]=false;
+    el(btnForKey[keyMap[e.code]]).classList.remove('on');
+  }
+});
+/* focus lost mid-press (call, notification, alt-tab): never leave a
+   pedal or steering stuck on */
+window.addEventListener('blur',function(){
+  input.left=input.right=input.gas=input.brake=false;
+  for(var k in btnForKey)el(btnForKey[k]).classList.remove('on');
 });
 
 function resetToTrack(){
@@ -3059,6 +3140,7 @@ function resetToTrack(){
   heading=Math.atan2(tangents[nearIdx].x,tangents[nearIdx].z);
   speed=Math.min(Math.max(speed,0),6);
   vel.set(Math.sin(heading)*speed,0,Math.cos(heading)*speed);yawRate=0;
+  loadTransfer=0;latGSmooth=0;slipAngleDeg=0;
   sampleTrackAt(pos.x,pos.z,nearIdx,_ts);
   nearIdx=_ts.idx;lateral=_ts.lateral;pos.y=_ts.y;
   orientCar(0,true);syncPlayerVisualSnap();
@@ -3894,6 +3976,7 @@ function collideRivals(dt){
         shake=Math.max(shake,Math.min(0.15,0.04+closing*0.015));
       suspVelY+=Math.min(closing,6)*0.006;
       playBump(Math.min(1,0.28+closing/10)); /* low-pass metallic thud */
+      hapticPulse(24,true); /* rival thud in your hands */
       spawnBurst((pos.x+r.pos.x)/2,pos.y+0.55,(pos.z+r.pos.z)/2,
         6,1.0,0.62,0.22,3.0,1.4);
     }
@@ -4227,12 +4310,25 @@ function nearestOnTrack(){
   return prev;
 }
 function updateCar(dt){
-  /* --- steering input: smooth ramp in, smooth self-centre out (no snap) --- */
+  /* --- steering input: smooth ramp in, brisk weighted self-centre
+         out, then a PROGRESSIVE S-curve on the ramped value. The raw
+         ramp (steer) still reaches full lock on a hold, but the curve
+         (steerCurve = sign*|steer|^steerCurveExp) makes the first
+         ~0.12-0.18 s of a tap fine and planted at speed — no twitch,
+         no over-correction — while a longer hold still builds the
+         full deep cornering bite for sharp curves. Reversing
+         direction (Left->Right through centre) ramps ~50% quicker so
+         S-bends feel crisp and heavy, never lazy. --- */
   var steerTarget=(input.left?1:0)-(input.right?1:0);
-  var steerRate=(steerTarget!==0)?CONFIG.steering.steerRamp:CONFIG.steering.steerReturnSpeed;
+  var reversing=steerTarget!==0&&steer!==0&&((steerTarget>0)!==(steer>0));
+  var steerRate=(steerTarget!==0)?
+    CONFIG.steering.steerRamp*(reversing?1.5:1):
+    CONFIG.steering.steerReturnSpeed;
   steer+=(steerTarget-steer)*(1-Math.exp(-dt*steerRate));
   if(Math.abs(steer)<0.002&&steerTarget===0)steer=0;
-  steerVis+=(steer-steerVis)*(1-Math.exp(-dt*11));
+  steerCurve=Math.sign(steer)*
+    Math.pow(Math.abs(steer),CONFIG.car.steerCurveExp);
+  steerVis+=(steerCurve-steerVis)*(1-Math.exp(-dt*11));
 
   offTrack=Math.abs(lateral)>ROAD_HALF+0.9;
   onKerb=!offTrack&&Math.abs(lateral)>ROAD_HALF-0.25;
@@ -4242,6 +4338,9 @@ function updateCar(dt){
   _side.set(Math.cos(heading),0,-Math.sin(heading));
   var vF=vel.dot(_f),vS=vel.dot(_side);
   var prevVF=vF;
+  /* slip angle: velocity direction vs nose — small in a clean carve,
+     grows in a slide, spikes after a wall/rival hit (spin guard) */
+  slipAngleDeg=Math.atan2(Math.abs(vS),Math.max(2,Math.abs(vF)))*57.29578;
 
   /* --- engine: diesel torque shove tapering toward top speed --- */
   if(input.gas){
@@ -4283,14 +4382,37 @@ function updateCar(dt){
   vF=Math.max(MAX_REV,Math.min(MAX_SPEED+8+CONFIG.ai.draftTopBonus,vF));
   accelSmooth+=(((vF-prevVF)/Math.max(dt,0.001))-accelSmooth)*(1-Math.exp(-dt*5));
 
+  /* --- WEIGHT TRANSFER (trail braking / lift-off turn-in): braking
+         or lifting off Gas pitches the mass onto the front axle
+         (loadTransfer -> +1) for sharper turn-in bite below; hard Gas
+         squats it onto the rear (loadTransfer -> -1) and plants the
+         truck on corner exit. Smoothed at ~5/s so the shift rolls in
+         with real heft instead of snapping. --- */
+  var ltTarget=Math.max(-1,Math.min(1,-accelSmooth*0.11));
+  if(input.brake&&vF>2)ltTarget=Math.max(ltTarget,0.9);
+  else if(input.gas&&vF>2)ltTarget=Math.min(ltTarget,-0.32);
+  else if(!input.gas&&vF>10)ltTarget=Math.max(ltTarget,0.36); /* lift-off */
+  loadTransfer+=(ltTarget-loadTransfer)*(1-Math.exp(-dt*5.0));
+  var frontLoad=Math.max(0,loadTransfer),rearLoad=Math.max(0,-loadTransfer);
+
   /* --- bicycle steering: big lock for slow hairpins, damped at top speed.
-         yaw = v / wheelbase * tan(steer) flips naturally in reverse. --- */
+         yaw = v / wheelbase * tan(steer) flips naturally in reverse.
+         Above ~80% of top speed, small steering inputs are scaled
+         down further (twitch guard) — but the scale fades to zero at
+         full lock, so turn authority to clear every corner is kept.
+         Front-wheel visual angle also bites a touch deeper under
+         trail braking, exactly when the nose is loaded. --- */
   var maxSteer=CONFIG.steering.maxSteerLow/
     (1+Math.pow(Math.abs(vF)/CONFIG.steering.steerSpeedRef,CONFIG.steering.steerFalloff));
-  steerAngle=steer*maxSteer;
+  var topFrac=Math.max(0,Math.min(1,(Math.abs(vF)/MAX_SPEED-0.8)/0.2));
+  var steerEff=steerCurve*(1-0.32*topFrac*(1-Math.abs(steerCurve)));
+  steerAngle=steerEff*maxSteer*
+    (1+CONFIG.car.trailBrakeTurnBonus*0.35*frontLoad);
   var yawTarget=0;
   if(Math.abs(vF)>0.05){
     yawTarget=vF/CONFIG.steering.wheelbase*Math.tan(steerAngle);
+    /* trail-brake bite: loaded front axle answers the wheel harder */
+    yawTarget*=1+CONFIG.car.trailBrakeTurnBonus*0.5*frontLoad;
     var gripLat=offTrack?CONFIG.steering.gripCeilOffTrack:CONFIG.steering.gripCeilAsphalt;
     if(!offTrack){ /* camber bite: banked-curve lateral capacity
          a = g(mu+tan bank)/(1-mu*tan bank), mu from the flat ceiling */
@@ -4299,35 +4421,58 @@ function updateCar(dt){
         var mu=gripLat/CONFIG.car.slopeGravity;
         gripLat=CONFIG.car.slopeGravity*(mu+tanB)/Math.max(0.3,1-mu*tanB);
       }
+      /* weight on the nose raises the front lateral-g ceiling, so
+         tapping Brake at corner entry genuinely tightens the radius
+         toward the apex instead of just slowing the truck down */
+      gripLat*=1+CONFIG.car.trailBrakeTurnBonus*frontLoad;
     }
     var yawMax=gripLat/Math.max(4,Math.abs(vF));        /* lateral-g ceiling */
     yawTarget=Math.max(-yawMax,Math.min(yawMax,yawTarget));
     /* high-speed turn-rate floor: even at top speed, full lock on asphalt
        always yaws at least highSpeedTurnRate, so the truck carves around
        fast sweepers instead of pushing wide into the outer barrier. The
-       floor fades in with speed and with how much lock is held. */
-    if(!offTrack&&vF>18&&steer!==0){
-      var floorYaw=CONFIG.steering.highSpeedTurnRate*Math.abs(steer)*
-        Math.min(1,(vF-18)/14);
-      if(Math.abs(yawTarget)<floorYaw)yawTarget=Math.sign(steer)*floorYaw;
+       floor fades in with speed and with how much lock is held, and
+       trail braking lifts it by the same front-bite bonus. */
+    if(!offTrack&&vF>18&&steerCurve!==0){
+      var floorYaw=CONFIG.steering.highSpeedTurnRate*Math.abs(steerCurve)*
+        Math.min(1,(vF-18)/14)*(1+CONFIG.car.trailBrakeTurnBonus*frontLoad);
+      if(Math.abs(yawTarget)<floorYaw)yawTarget=Math.sign(steerCurve)*floorYaw;
     }
   }
-  yawRate+=(yawTarget-yawRate)*(1-Math.exp(-dt*(offTrack?4.2:11.0)));
+  /* --- HEAVY MASS INERTIA: building yaw (turning in harder) answers
+         through the truck's angular inertia — weighty, planted, no
+         toy-box rotation. Unwinding or counter-steering answers
+         FASTER than stock, so catches and S-bends stay crisp. --- */
+  var yawBase=offTrack?4.2:11.0;
+  var inertia=Math.max(0,CONFIG.car.yawInertia);
+  var buildingYaw=(yawRate===0)||
+    ((yawTarget>0)===(yawRate>0)&&Math.abs(yawTarget)>Math.abs(yawRate));
+  var yawResp=buildingYaw?yawBase/(1+inertia):yawBase*(1+inertia*0.35);
+  yawRate+=(yawTarget-yawRate)*(1-Math.exp(-dt*yawResp));
   /* ESP-style yaw damping: steering released at speed, rotation settles
      quickly so the truck straightens cleanly without wobbling across. */
   if(steerTarget===0&&Math.abs(vF)>8)
-    yawRate*=Math.exp(-dt*(offTrack?1.2:2.4));
+    yawRate*=Math.exp(-dt*(offTrack?1.2:2.4+inertia*1.2));
+  /* --- ANTI-SPIN STABILITY: past the slip limit (hard slide, wall or
+     rival hit) yaw is damped hard so the tail steps out a thrilling
+     hint and comes back, instead of swapping ends. --- */
+  var slipExcess=Math.min(1.5,
+    Math.max(0,(slipAngleDeg-CONFIG.car.slipLimitDeg)/10));
+  if(slipExcess>0)
+    yawRate*=Math.exp(-dt*Math.max(0.05,CONFIG.car.stabilityDamping)*
+      slipExcess*2.2);
   heading+=yawRate*dt;
   if(heading>Math.PI)heading-=Math.PI*2;       /* keep heading wrapped: the */
   else if(heading<-Math.PI)heading+=Math.PI*2; /* angle-diff maths assumes it */
   latAccelNow=vF*yawRate;
+  latGSmooth+=(latAccelNow-latGSmooth)*(1-Math.exp(-dt*6));
 
   /* --- cornering tyre scrub: holding deep lock at high speed on asphalt
      sheds a little speed (front tyres working at their limit), so the
      truck naturally settles into tight bends without a brake slam. --- */
-  if(!offTrack&&vF>16&&Math.abs(steer)>0.55){
+  if(!offTrack&&vF>16&&Math.abs(steerCurve)>0.55){
     var scrub=CONFIG.steering.cornerTireScrub*
-      ((Math.abs(steer)-0.55)/0.45)*Math.min(1,(vF-16)/18);
+      ((Math.abs(steerCurve)-0.55)/0.45)*Math.min(1,(vF-16)/18);
     vF-=scrub*dt;
   }
 
@@ -4336,9 +4481,19 @@ function updateCar(dt){
      wide; slowly on grass (loose). Only near-full lock at high speed
      loosens the rear into a mild, catchable slide. --- */
   var gripRate=offTrack?CONFIG.steering.lateralGripOffTrack:CONFIG.steering.asphaltLateralGrip;
-  if(!offTrack&&Math.abs(steer)>CONFIG.steering.driftSteer&&
-     Math.abs(vF)>CONFIG.steering.driftSpeed)gripRate=CONFIG.steering.driftGrip;
-  else if(!offTrack&&input.gas&&Math.abs(steer)>0.55&&Math.abs(vF)>22)gripRate=9.5;
+  /* stabilityDamping scales how loose the rear is allowed to get:
+     1.0 = stock slide, lower = more drift, higher = planted */
+  var stab=Math.max(0.05,CONFIG.car.stabilityDamping);
+  if(!offTrack&&Math.abs(steerCurve)>CONFIG.steering.driftSteer&&
+     Math.abs(vF)>CONFIG.steering.driftSpeed)
+    gripRate=CONFIG.steering.driftGrip*(0.55+0.45*stab);
+  else if(!offTrack&&input.gas&&Math.abs(steerCurve)>0.55&&Math.abs(vF)>22)
+    gripRate=9.5*(0.7+0.3*stab);
+  /* loaded axle grips harder: front under trail braking, rear planted
+     under power on corner exit */
+  gripRate*=1+0.10*frontLoad+0.16*rearLoad;
+  /* past the slip limit the assist adds lateral grip to catch the slide */
+  if(slipExcess>0)gripRate+=stab*slipExcess*14;
   if(steerTarget===0&&!offTrack)gripRate*=1.25; /* ESP: kill residual slide on release */
   vS*=Math.exp(-gripRate*dt);
   slipNow=vS;driftAmt=Math.abs(vS);
@@ -4348,6 +4503,8 @@ function updateCar(dt){
   vel.copy(_f).multiplyScalar(vF).addScaledVector(_side,vS);
   speed=vF;
   pos.addScaledVector(vel,dt);
+  /* kerb rumble tick through the phone motor (cooldown inside) */
+  if(onKerb&&Math.abs(vF)>9)hapticPulse(6,false);
 
   var prevIdx=nearestOnTrack();
   /* --- barrier: shallow brush glances/slides along the wall; a hard
@@ -4372,7 +4529,10 @@ function updateCar(dt){
       if(impact>1.6){                           /* genuine hit */
         var keep=impact>7?0.62:(impact>3.5?0.82:0.93);
         vel.multiplyScalar(keep);
-        if(impact>2.5)playThud(Math.min(1,impact/11));
+        if(impact>2.5){
+          playThud(Math.min(1,impact/11));
+          hapticPulse(Math.min(45,16+impact*2.5),true); /* wall thud */
+        }
         if(impact>3.5&&!REDUCED_MOTION){
           shake=Math.max(shake,Math.min(0.55,impact*0.035));
           suspVelY+=impact*0.014;pitchVel+=impact*0.006;
@@ -4412,8 +4572,16 @@ function updateCar(dt){
          settles with weight but never oscillates. Applied to bodyGroup
          by interpolatePlayer from prev/curr snapshots. --- */
   var S=CONFIG.suspension;
-  var rollT=Math.max(-S.rollMax,Math.min(S.rollMax,-latAccelNow*S.rollGain));
-  var pitchT=Math.max(-S.pitchMax,Math.min(S.pitchMax,-accelSmooth*S.pitchGain));
+  /* roll follows REAL lateral G (instant + smoothed blend, so the lean
+     builds with the cornering force and hangs a beat like 2 tons of
+     pickup fighting gravity); pitch follows longitudinal accel plus
+     the weight-transfer state — dive under trail braking, squat and
+     lean back under hard Gas on exit. */
+  var rollT=Math.max(-S.rollMax,Math.min(S.rollMax,
+    -(latAccelNow*0.65+latGSmooth*0.35)*S.rollGain*
+    (1+0.08*Math.abs(loadTransfer))));
+  var pitchT=Math.max(-S.pitchMax*1.18,Math.min(S.pitchMax*1.18,
+    -accelSmooth*S.pitchGain+loadTransfer*0.011));
   rollVel+=((rollT-bodyRoll)*S.rollStiffness-rollVel*S.rollDamping)*dt;
   bodyRoll+=rollVel*dt;
   pitchVel+=((pitchT-bodyPitch)*S.pitchStiffness-pitchVel*S.pitchDamping)*dt;
@@ -4473,8 +4641,13 @@ function updateCamera(dt){
   else if(camHeading<-Math.PI)camHeading+=Math.PI*2;
   _cf.set(Math.sin(camHeading),0,Math.cos(camHeading));
   _cside.set(Math.cos(camHeading),0,-Math.sin(camHeading));
-  /* sideways shift into the turn so the corner exit opens up */
-  camLat+=(-visSteerVis*0.55-camLat)*(1-Math.exp(-dt*camLerp*1.1));
+  /* sideways shift into the turn so the corner exit opens up — driven
+     by steering AND real lateral G, so at high speed (small wheel
+     angle, big G) the camera still lags outward against the corner
+     like a heavy truck is pulling it sideways */
+  var latG01c=Math.max(-1,Math.min(1,latGSmooth/14));
+  camLat+=((-visSteerVis*0.42-latG01c*0.22)-camLat)*
+    (1-Math.exp(-dt*camLerp*1.1));
   /* Damped spring follow: the camera OFFSET eases toward its target, so
      bumps/braking/corners are absorbed like a real camera car, while the
      truck's own translation passes straight through — no growing gap at
@@ -4528,8 +4701,9 @@ function updateCamera(dt){
   camLookOff.lerp(_lookOffT,1-Math.exp(-dt*(REDUCED_MOTION?20:camLerp*1.45)));
   camLook.copy(visPos).add(camLookOff);
   camera.lookAt(camLook);
-  /* gentle bank into turns */
-  var bankT=REDUCED_MOTION?0:-visSteerVis*sf*C.bankIntoTurn;
+  /* gentle bank into turns, from steering + lateral G together */
+  var bankT=REDUCED_MOTION?0:
+    -(visSteerVis*0.55+latG01c*0.45)*sf*C.bankIntoTurn;
   camBank+=(bankT-camBank)*(1-Math.exp(-dt*camLerp*0.73));
   if(Math.abs(camBank)>0.0005)camera.rotateZ(camBank);
 }
