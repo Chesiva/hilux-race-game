@@ -276,7 +276,7 @@
 
 <div class="screen" id="startScreen">
   <h1>HILUX<br><span class="accent">SUNSET RACE</span></h1>
-  <p class="sub">Sunset forest track · 3 laps · vs மின்னல் மீனா · வேக வேலு · புயல் பாண்டி</p>
+  <p class="sub">Golden-hour mountain valley · 3 laps · vs மின்னல் மீனா · வேக வேலு · புயல் பாண்டி</p>
   <p class="controls">
     📱 Touch: ◀ ▶ steer · GAS / BRAKE<br>
     ⌨️ Keyboard: Arrow keys or WASD · C camera · P pause · R reset to track
@@ -322,7 +322,7 @@
   <div>LOADING…</div>
   <div id="loadBarWrap"><div id="loadBar"></div></div>
   <div id="loadPct" style="font-size:13px;color:#ffc98a">0%</div>
-  <div id="loadStatus">Sunset forest track · 3 laps · vs 3 AI rivals</div>
+  <div id="loadStatus">Golden-hour mountain valley · 3 laps · vs 3 AI rivals</div>
 </div>
 
 <script>
@@ -406,6 +406,20 @@ var CONFIG={
     rotationY:2.878,
     sunIntensity:2.7,
     fillIntensity:0.35
+  },
+  valley:{
+    /* --- Golden-hour mountain valley scenery (all instanced) ---
+       treeCount: forest size on phones (desktop x1.45, software x0.42);
+         the Quality tier then trims instances (LOW keeps ~38%).
+       flowerCount/boulderCount/cliffCount: wildflower cards, granite
+         boulders and rocky cliff outcrops (phones; desktop scales up,
+         Quality trims nearest-first like the foliage).
+       lakeEnabled: calm reflective lake in the low valley bend.
+       pollenCount: sparse sunlit motes drifting around the truck
+         (0 = off; MED keeps 60%, LOW 30%).
+       windSway: multiplier on every foliage wind-sway amplitude. */
+    treeCount:620, flowerCount:1500, boulderCount:72, cliffCount:38,
+    lakeEnabled:true, pollenCount:340, windSway:1.0
   },
   /* --- sync verification readout (temporary): tiny top-centre line
          "60 fps | steps:1 | 112 km/h | gap +8m", refreshed 4x/second.
@@ -654,7 +668,7 @@ var maxAniso=4;
 try{maxAniso=Math.min(MOBILE?4:8,renderer.capabilities.getMaxAnisotropy());}catch(e){}
 
 var scene=new THREE.Scene();
-scene.fog=new THREE.FogExp2(0xc97a52,0.00145); /* warm sunset haze: depth separation truck -> trees -> ridges */
+scene.fog=new THREE.FogExp2(0xd98a5e,0.00145); /* golden-peach valley haze: depth separation truck -> forest -> cliffs -> misty ridges */
 var camera=new THREE.PerspectiveCamera(60,window.innerWidth/window.innerHeight,0.08,1600); /* near 0.08: real dash/wheel never clip in COCKPIT */
 
 /* Procedural sunset sky dome — this is ALWAYS the visible sky. The
@@ -673,23 +687,23 @@ var sky=new THREE.Mesh(new THREE.SphereGeometry(1100,24,16),new THREE.ShaderMate
     ' vec3 dir=normalize(vW);',
     ' float h=clamp(dir.y,-0.08,1.0);',
     ' float az=pow(max(dot(normalize(vec3(dir.x,0.0,dir.z)),normalize(vec3(sunDir.x,0.0,sunDir.z))),0.0),2.5);',
-    ' vec3 zen=vec3(0.23,0.16,0.38); vec3 mid=mix(vec3(0.55,0.30,0.42),vec3(0.98,0.48,0.30),az);',
-    ' vec3 hor=mix(vec3(0.72,0.42,0.38),vec3(1.05,0.68,0.34),az);',
+    ' vec3 zen=vec3(0.27,0.23,0.46); vec3 mid=mix(vec3(0.58,0.34,0.44),vec3(1.00,0.52,0.32),az);',
+    ' vec3 hor=mix(vec3(0.78,0.47,0.40),vec3(1.08,0.72,0.37),az);',
     ' vec3 col=mix(hor,mid,smoothstep(0.0,0.20,h)); col=mix(col,zen,smoothstep(0.16,0.62,h));',
     ' float s=max(dot(dir,sunDir),0.0);',
-    ' col+=vec3(1.0,0.55,0.25)*pow(s,7.0)*0.28;',
-    ' col+=vec3(1.0,0.62,0.30)*pow(s,48.0)*0.65;',
-    ' col+=vec3(1.0,0.78,0.45)*pow(s,420.0)*2.2;',
+    ' col+=vec3(1.0,0.57,0.27)*pow(s,7.0)*0.36;', /* warm sun-glow haze */
+    ' col+=vec3(1.0,0.63,0.31)*pow(s,48.0)*0.68;',
+    ' col+=vec3(1.0,0.79,0.46)*pow(s,420.0)*2.2;',
     ' col+=vec3(1.0,0.88,0.62)*smoothstep(0.9993,0.99975,s)*4.5;',
     ' float streak=pow(max(0.0,1.0-abs(dir.y-sunDir.y)*7.0),6.0)*pow(s,2.0);',
-    ' col+=vec3(1.0,0.60,0.32)*streak*0.16;',
+    ' col+=vec3(1.0,0.61,0.33)*streak*0.20;',
     ' gl_FragColor=vec4(col,1.0); }'].join('\n')
 }));
 scene.add(sky);
 
 /* Lights */
-var hemi=new THREE.HemisphereLight(0x9a7ab8,0x54402a,CONFIG.ambientIntensity); scene.add(hemi); /* dusk mauve sky / warm earth bounce */
-var sun=new THREE.DirectionalLight(0xff9a4a,CONFIG.environment.sunIntensity); /* low orange sunset key, azimuth aligned with the HDRI sun */
+var hemi=new THREE.HemisphereLight(0xa88ac0,0x6a4c2c,CONFIG.ambientIntensity); scene.add(hemi); /* calm lavender sky / warm meadow-earth bounce */
+var sun=new THREE.DirectionalLight(0xffa050,CONFIG.environment.sunIntensity); /* low golden-hour key: long soft shadows, azimuth aligned with the HDRI sun */
 sun.castShadow=!LOWSPEC;
 var SHADOW=MOBILE?1024:2048; sun.shadow.mapSize.set(SHADOW,SHADOW);
 sun.shadow.camera.left=-62; sun.shadow.camera.right=62;
@@ -1106,6 +1120,8 @@ function applyQuality(){
     decalMats[di2].m.opacity=decalMats[di2].base*q.decal;
   if(contactMat)contactMat.opacity=qTier===3?0.95:(qTier===2?0.92:0.88); /* LOW leans hardest on blob shadows: no shadow map */
   if(dust)dust.visible=q.fx>0;
+  if(typeof pollen!=='undefined'&&pollen) /* pollen motes thin out on MED/LOW */
+    pollen.geometry.setDrawRange(0,Math.floor(pollen.userData.full*(qTier===3?0.3:(qTier===2?0.6:1))));
   if(typeof streaks!=='undefined'&&streaks)streaks.visible=q.fx>0;
   if(typeof skids!=='undefined'&&skids)skids.visible=q.fx>0;
   /* LOW true-cost cuts, restored exactly on MED/HIGH/ULTRA: only the
@@ -1221,6 +1237,20 @@ function nearestSampleXZ(x,z){
 function smooth01(a,b,x){
   var t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);
 }
+/* Valley lake: calm reflective water inside the low south bend, beside
+   the valley straight. groundHeight() carves a smooth basin for it
+   (visual only — car physics reads sampleTrackAt, never this), the
+   terrain painter sands its shore, and every scatter pass keeps clear
+   of the water via inLake(). lakeNorm: 0 at centre, 1 at the ellipse
+   rim, with a gentle angular wobble so the shoreline is not a perfect
+   ellipse. The carve reaches zero at the rim, ~22 m from the centreline,
+   so the road shoulder is never undermined. */
+var LAKE={x:215,z:-158,rx:46,rz:30,depth:2.4};
+function lakeNorm(x,z){
+  var lx=(x-LAKE.x)/LAKE.rx,lz=(z-LAKE.z)/LAKE.rz;
+  return Math.sqrt(lx*lx+lz*lz)*(1+0.06*Math.sin(Math.atan2(lz,lx)*3+1.3));
+}
+function inLake(x,z,pad){return CONFIG.valley.lakeEnabled&&lakeNorm(x,z)<(pad||1.0);}
 /* Continuous terrain height: glued to the (banked) road elevation near the
    circuit, blending out to a regional height field (inverse-distance
    average of centreline heights) so the plateau sits on a hill, the valley
@@ -1239,7 +1269,12 @@ function groundHeight(x,z){
             0.6*Math.sin(x*0.027)*Math.sin(z*0.021+2.1))*smooth01(35,150,ad);
   var regional=sumY/sumW-1.6+roll;
   var wNear=1-smooth01(14,72,ad);
-  return regional+(trackY-0.38-regional)*wNear*wNear;
+  var h=regional+(trackY-0.38-regional)*wNear*wNear;
+  if(CONFIG.valley.lakeEnabled){ /* carve the lake basin into the valley floor */
+    var ln=lakeNorm(x,z);
+    if(ln<1.08)h-=LAKE.depth*(1-smooth01(0.45,1.0,ln));
+  }
+  return h;
 }
 /* Exact road-surface sample at (x,z): projects onto the nearest centreline
    segment (searched around a hint index) and returns surface height,
@@ -1466,11 +1501,11 @@ var asphaltNormalTex=(function(){
   return tex;
 })();
 var grassTex=canvasTex(256,256,function(g,w,h){
-  g.fillStyle='#55603a';g.fillRect(0,0,w,h); /* muted olive / dry grass, not neon green */
-  for(var i=0;i<7000;i++){var gr=78+Math.random()*70|0;
-    g.fillStyle='rgb('+(gr*0.66|0)+','+gr+','+(gr*0.45|0)+')';
+  g.fillStyle='#5d663f';g.fillRect(0,0,w,h); /* sunlit olive meadow, not neon green */
+  for(var i=0;i<7000;i++){var gr=82+Math.random()*74|0;
+    g.fillStyle='rgb('+(gr*0.72|0)+','+gr+','+(gr*0.50|0)+')';
     g.fillRect(Math.random()*w,Math.random()*h,2,3);}
-  for(var p=0;p<40;p++){g.fillStyle='rgba(110,92,56,0.26)';
+  for(var p=0;p<40;p++){g.fillStyle='rgba(122,102,62,0.26)';
     g.beginPath();g.arc(Math.random()*w,Math.random()*h,6+Math.random()*16,0,7);g.fill();}
 },150,150);
 var kerbTex=canvasTex(64,128,function(g,w,h){
@@ -1487,41 +1522,78 @@ var kerbTex=canvasTex(64,128,function(g,w,h){
 /* Road ribbon following the 3D elevation and curve banking: each edge
    vertex sits at centreline y + bankTan*offset + yOff (dropOut lets the
    shoulder apron fall away to the terrain). */
-function ribbon(offIn,offOut,yOff,mat,uvScale,dropOut){
-  var pos=[],uv=[],idx=[];
+function ribbon(offIn,offOut,yOff,mat,uvScale,dropOut,colIn,colOut){
+  var pos=[],uv=[],idx=[],col=colIn?[]:null;
   for(var i=0;i<=N;i++){
     var j=i%N,p=pts[j],n=normals[j],bt=bankTan[j];
     pos.push(p.x+n.x*offIn, p.y+bt*offIn+yOff, p.z+n.z*offIn,
              p.x+n.x*offOut,p.y+bt*offOut+yOff+(dropOut||0),p.z+n.z*offOut);
     var v=i/N*trackLen/(uvScale||14);
     uv.push(0,v,1,v);
+    if(col)col.push(colIn[0],colIn[1],colIn[2],colOut[0],colOut[1],colOut[2]);
     if(i<N){var a2=i*2;idx.push(a2,a2+1,a2+2, a2+1,a2+3,a2+2);}
   }
   var geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  if(col)geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
   geo.setIndex(idx); geo.computeVertexNormals();
   var m=new THREE.Mesh(geo,mat); m.receiveShadow=true; scene.add(m); return m;
 }
 /* Terrain: heightfield from groundHeight() — hill under the plateau,
-   flat valley floor, smooth infield slope. Vertex tint: drier up high,
-   deeper green in the valley. */
+   flat valley floor with the lake basin, smooth infield slope. Vertex
+   colours blend naturally by elevation (lush meadow low, dry golden
+   olive high), slope (granite-slate on steep banks), distance from the
+   track (earthy gravel/soil apron beside the road) and lake shore
+   (pale sand, dark bed), with patchy sun-bleached variation. */
 var ground=(function(){
-  var SIZE=1850,SEG=160;
+  var SIZE=1850,SEG=200,CELL=SIZE/SEG;
   var geo=new THREE.PlaneGeometry(SIZE,SIZE,SEG,SEG);
   geo.rotateX(-Math.PI/2);
   var pa=geo.attributes.position,col=[];
-  for(var i=0;i<pa.count;i++){
-    var wx=pa.getX(i)+TRACK_CX,wz=pa.getZ(i)+TRACK_CZ;
-    var h=groundHeight(wx,wz);
-    pa.setY(i,h);
+  var heights=new Float32Array(pa.count),dists=new Float32Array(pa.count);
+  var i,wx,wz;
+  for(i=0;i<pa.count;i++){
+    wx=pa.getX(i)+TRACK_CX;wz=pa.getZ(i)+TRACK_CZ;
+    heights[i]=groundHeight(wx,wz);
+    dists[i]=nearestSampleXZ(wx,wz).dist;
+    pa.setY(i,heights[i]);
+  }
+  var MEADOW=[0.88,1.04,0.60],DRY=[1.12,1.02,0.62],GRAVEL=[1.28,1.06,0.76],
+      ROCK=[1.12,1.06,1.00],SAND=[1.38,1.20,0.86],BED=[0.52,0.56,0.44];
+  function mix3(c,target,t){
+    c[0]+=(target[0]-c[0])*t;c[1]+=(target[1]-c[1])*t;c[2]+=(target[2]-c[2])*t;
+  }
+  var stride=SEG+1;
+  for(i=0;i<pa.count;i++){
+    wx=pa.getX(i)+TRACK_CX;wz=pa.getZ(i)+TRACK_CZ;
+    var h=heights[i],ix=i%stride,iz=(i/stride)|0;
+    var hx=heights[iz*stride+Math.min(SEG,ix+1)]-heights[iz*stride+Math.max(0,ix-1)];
+    var hz=heights[Math.min(SEG,iz+1)*stride+ix]-heights[Math.max(0,iz-1)*stride+ix];
+    var slope=Math.sqrt(hx*hx+hz*hz)/(2*CELL);
     var t=Math.max(0,Math.min(1,(h+16)/36));
-    col.push(0.85+0.15*t,0.72+0.05*t,0.48+0.08*t); /* dry sunset olive, drier and warmer up high */
+    var c=[MEADOW[0]+(DRY[0]-MEADOW[0])*t,
+           MEADOW[1]+(DRY[1]-MEADOW[1])*t,
+           MEADOW[2]+(DRY[2]-MEADOW[2])*t];
+    var nz=0.5+0.5*Math.sin(wx*0.021+Math.sin(wz*0.017)*2.3)*Math.cos(wz*0.019+Math.sin(wx*0.013)*1.9);
+    var nz2=0.5+0.5*Math.sin(wx*0.11+1.7)*Math.sin(wz*0.09-0.6);
+    var bright=0.90+nz*0.16+nz2*0.07; /* patchy meadow, sun-bleached drifts */
+    c[0]*=bright*(0.96+nz*0.10);c[1]*=bright;c[2]*=bright*(1.02-nz*0.08);
+    mix3(c,ROCK,smooth01(0.15,0.42,slope)*0.85);        /* steep banks -> granite */
+    mix3(c,GRAVEL,(1-smooth01(15,31,dists[i]))*0.9);    /* roadside soil apron */
+    if(CONFIG.valley.lakeEnabled){
+      var ln=lakeNorm(wx,wz);
+      if(ln<1.05){
+        mix3(c,SAND,(1-smooth01(0.86,1.05,ln))*0.9);    /* pale shore sand */
+        mix3(c,BED,(1-smooth01(0.62,0.82,ln))*0.85);    /* dark lake bed */
+      }
+    }
+    col.push(c[0],c[1],c[2]);
   }
   geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
   geo.computeVertexNormals();
   var m=new THREE.Mesh(geo,regEnv(new THREE.MeshStandardMaterial({
-    map:grassTex,roughness:.96,metalness:0,color:0xb59a68,vertexColors:true}),0.34));
+    map:grassTex,roughness:.96,metalness:0,color:0xc4a878,vertexColors:true}),0.30));
   m.position.set(TRACK_CX,0,TRACK_CZ);
   m.receiveShadow=true;scene.add(m);return m;
 })();
@@ -1534,13 +1606,25 @@ ribbon(-ROAD_HALF,ROAD_HALF,0.02,roadMat,10);
 var kerbMat=regEnv(new THREE.MeshStandardMaterial({map:kerbTex,roughness:.8,metalness:0}),0.32);
 ribbon(ROAD_HALF,ROAD_HALF+1.25,0.045,kerbMat,2.4);
 ribbon(-ROAD_HALF-1.25,-ROAD_HALF,0.045,kerbMat,2.4);
-/* Gravel shoulder aprons: kerb edge out to 17, falling to meet the terrain
-   so the elevated road never shows a floating edge or a cliff. */
-var shoulderTex=grassTex.clone();shoulderTex.repeat.set(1,1);shoulderTex.needsUpdate=true;
-var shoulderMat=regEnv(new THREE.MeshStandardMaterial({map:shoulderTex,
-  roughness:1,metalness:0,color:0x8f7f52}),0.24);
-ribbon(ROAD_HALF+1.25,17,0.0,shoulderMat,6,-0.55);
-ribbon(-17,-ROAD_HALF-1.25,-0.55,shoulderMat,6,0.55);
+/* Gravel shoulder aprons: packed earth/stone from the kerb edge out to
+   18.5, falling to bury into the terrain so the asphalt sits naturally
+   in the valley with zero floating gaps. Vertex colour fades the gravel
+   into meadow grass at the outer edge. */
+var gravelTex=canvasTex(256,256,function(g,w,h){
+  g.fillStyle='#77644a';g.fillRect(0,0,w,h); /* packed earth / gravel soil */
+  for(var i=0;i<9000;i++){var v=70+Math.random()*90|0;
+    g.fillStyle='rgb('+(v+18)+','+(v+2)+','+(v-22)+')';
+    g.fillRect(Math.random()*w,Math.random()*h,2,2);}
+  for(var s=0;s<260;s++){var sv=95+Math.random()*80|0; /* embedded stones */
+    g.fillStyle='rgb('+sv+','+(sv*0.94|0)+','+(sv*0.82|0)+')';
+    g.beginPath();g.ellipse(Math.random()*w,Math.random()*h,2+Math.random()*4,1.5+Math.random()*3,Math.random()*3,0,7);g.fill();}
+  for(var p=0;p<46;p++){g.fillStyle='rgba(96,104,58,0.30)'; /* dry grass flecks */
+    g.beginPath();g.arc(Math.random()*w,Math.random()*h,4+Math.random()*11,0,7);g.fill();}
+},2,1);
+var shoulderMat=regEnv(new THREE.MeshStandardMaterial({map:gravelTex,
+  roughness:1,metalness:0,color:0xe8dcc2,vertexColors:true}),0.24);
+ribbon(ROAD_HALF+1.25,18.5,0.0,shoulderMat,5,-0.7,[1.02,0.97,0.88],[0.70,0.76,0.54]);
+ribbon(-18.5,-ROAD_HALF-1.25,-0.7,shoulderMat,5,0.7,[0.70,0.76,0.54],[1.02,0.97,0.88]);
 
 /* Start line (chequered) */
 var startTex=canvasTex(128,64,function(g,w,h){
@@ -1832,6 +1916,7 @@ var bushTex=alphaTex(256,256,function(g,w,h){
 
 var WIND_OK=!window.matchMedia||!matchMedia('(prefers-reduced-motion: reduce)').matches;
 function foliageMat(tex,amp,emissive,emInt,alphaTest){
+  amp*=CONFIG.valley.windSway; /* CONFIG.valley.windSway scales all wind sway */
   var m=new THREE.MeshStandardMaterial({map:tex,alphaTest:(alphaTest===undefined?0.42:alphaTest),side:THREE.DoubleSide,
     roughness:0.95,metalness:0,emissive:emissive,emissiveMap:tex,emissiveIntensity:emInt});
   if(WIND_OK&&amp>0){
@@ -2025,7 +2110,7 @@ function distToTrack(x,z){return nearestSampleXZ(x,z).dist;}
      hMin:10.5,hMax:14.5,minDist:17.0,shadowR:0.33,paleTrunk:true,
      tints:[[0.90,0.96,0.64],[1.02,0.98,0.66],[0.80,0.90,0.62],[0.94,0.92,0.56]]}
   ];
-  var TREE_COUNT=LOWSPEC?210:(MOBILE?480:720);
+  var TREE_COUNT=LOWSPEC?260:Math.round(CONFIG.valley.treeCount*(MOBILE?1:1.45));
   var items=[[],[],[]],placed=0;
   var grid={},CELL=8;
   function spacingOK(x,z,minD){
@@ -2042,7 +2127,8 @@ function distToTrack(x,z){return nearestSampleXZ(x,z).dist;}
   function addTree(x,z,si,scaleBoost,hazy){
     var sp=SPECIES[si];
     var dTrack=distToTrack(x,z);
-    if(dTrack<sp.minDist)return false;
+    if(dTrack<sp.minDist)return false; /* strictly outside track + barrier clearance */
+    if(inLake(x,z,1.14))return false;  /* never in the lake */
     if(!spacingOK(x,z,hazy?9:3.1))return false;
     var key=Math.floor(x/CELL)+','+Math.floor(z/CELL);
     (grid[key]=grid[key]||[]).push([x,z]);
@@ -2152,14 +2238,14 @@ function distToTrack(x,z){return nearestSampleXZ(x,z).dist;}
   });
 
   /* ---- Bushes: alpha-card clusters near the track ---- */
-  var BUSH_COUNT=LOWSPEC?85:(MOBILE?180:270),bushes=[];
+  var BUSH_COUNT=LOWSPEC?100:(MOBILE?230:340),bushes=[];
   guard=0;
   while(bushes.length<BUSH_COUNT&&guard++<BUSH_COUNT*40){
     var bi=Math.floor(Math.random()*N),bs=Math.random()<0.5?-1:1;
     var bd=15.5+Math.pow(Math.random(),1.4)*52;
     var bx=pts[bi].x+normals[bi].x*bd*bs+(Math.random()-0.5)*14;
     var bz=pts[bi].z+normals[bi].z*bd*bs+(Math.random()-0.5)*14;
-    if(distToTrack(bx,bz)<15)continue;
+    if(distToTrack(bx,bz)<15||inLake(bx,bz,1.10))continue;
     var bw=1.8+Math.random()*1.7,bc=tint(0.18);
     bushes.push({x:bx,z:bz,y:groundHeight(bx,bz)-0.12,w:bw,h:bw*(0.58+Math.random()*0.2),
       rot:Math.random()*Math.PI,r:bc[0],g:bc[1],b:bc[2]});
@@ -2167,7 +2253,7 @@ function distToTrack(x,z){return nearestSampleXZ(x,z).dist;}
   crossPlanes(bushTex,bushes,2,foliageMat(bushTex,0.016,0x2e3614,0.37,0.5),!LOWSPEC);
 
   /* ---- Grass tufts: thick along kerbs/barriers, scattered beyond ---- */
-  var GRASS_COUNT=LOWSPEC?1600:(MOBILE?5200:9200),grass=[];
+  var GRASS_COUNT=LOWSPEC?1900:(MOBILE?6200:10800),grass=[];
   guard=0;
   while(grass.length<GRASS_COUNT&&guard++<GRASS_COUNT*30){
     var gx,gz;
@@ -2177,28 +2263,39 @@ function distToTrack(x,z){return nearestSampleXZ(x,z).dist;}
       if(gd>11.9&&gd<13.1)gd=13.1+Math.random()*0.8;   /* keep clear of barrier blocks */
       gx=pts[gi].x+normals[gi].x*gd*gs+tangents[gi].x*(Math.random()-0.5)*3;
       gz=pts[gi].z+normals[gi].z*gd*gs+tangents[gi].z*(Math.random()-0.5)*3;
-      if(distToTrack(gx,gz)<11.5)continue;
+      if(distToTrack(gx,gz)<11.5||inLake(gx,gz,0.94))continue;
     }else{                             /* forest scatter */
       var ga=Math.random()*Math.PI*2,gr2=26+Math.pow(Math.random(),0.8)*310;
       gx=TRACK_CX+Math.cos(ga)*gr2;gz=TRACK_CZ+Math.sin(ga)*gr2;
-      if(distToTrack(gx,gz)<13)continue;
+      if(distToTrack(gx,gz)<13||inLake(gx,gz,0.94))continue;
     }
     var gw=1.45+Math.random()*1.15,gc=tint(0.22);
     grass.push({x:gx,z:gz,y:groundHeight(gx,gz)-0.10,w:gw,h:0.72+Math.random()*0.58,
       rot:Math.random()*Math.PI,r:gc[0],g:gc[1],b:gc[2]});
   }
+  if(CONFIG.valley.lakeEnabled){ /* reed tufts fringing the shoreline (kept first so Quality trim drops field grass before reeds) */
+    var reeds=[];
+    for(var rd2=0;rd2<420;rd2++){
+      var ra=Math.random()*Math.PI*2,rn=0.80+Math.random()*0.13;
+      var rx2=LAKE.x+Math.cos(ra)*LAKE.rx*rn,rz2=LAKE.z+Math.sin(ra)*LAKE.rz*rn;
+      var gw2=1.2+Math.random()*0.9,gc2=tint(0.05);
+      reeds.push({x:rx2,z:rz2,y:groundHeight(rx2,rz2)-0.06,w:gw2,h:0.95+Math.random()*0.6,
+        rot:Math.random()*Math.PI,r:gc2[0]*0.9,g:gc2[1],b:gc2[2]*0.9});
+    }
+    grass=reeds.concat(grass);
+  }
   crossPlanes(grassCardTex,grass,2,foliageMat(grassCardTex,0.055,0x38401a,0.55),false);
 
-  /* ---- Rocks (unchanged) ---- */
-  var rockCount=LOWSPEC?40:(MOBILE?80:140),rocks=[];
+  /* ---- Rocks: small scattered stones ---- */
+  var rockCount=LOWSPEC?56:(MOBILE?110:180),rocks=[];
   guard=0;
   while(rocks.length<rockCount&&guard++<rockCount*40){
     var ri=Math.floor(Math.random()*N),rs=Math.random()<0.5?-1:1;
     var rd=16+Math.random()*70;
     var rx=pts[ri].x+normals[ri].x*rd*rs+(Math.random()-0.5)*18;
     var rz=pts[ri].z+normals[ri].z*rd*rs+(Math.random()-0.5)*18;
-    if(distToTrack(rx,rz)<15.5)continue;
-    rocks.push([rx,rz,0.35+Math.random()*1.15,Math.random()*Math.PI*2]);
+    if(distToTrack(rx,rz)<15.5||inLake(rx,rz,1.05))continue;
+    rocks.push([rx,rz,0.4+Math.random()*1.5,Math.random()*Math.PI*2]);
   }
   var rockMesh=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.8,0),
     regEnv(new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.9,metalness:0,flatShading:true}),0.3),
@@ -2214,6 +2311,178 @@ function distToTrack(x,z){return nearestSampleXZ(x,z).dist;}
   rockMesh.castShadow=true;rockMesh.receiveShadow=true;rockMesh.frustumCulled=false;
   scene.add(rockMesh);
   foliageMeshes.push({mesh:rockMesh,full:rocks.length,group:1,lowOnly:true}); /* LOW: ~38% rocks, count-only, no rebuild */
+
+  /* ---- Wildflowers: instanced crossed cards in meadow patches ---- */
+  var flowerTex=alphaTex(256,256,function(g,w,h){
+    var cols=['#ffffff','#ffd166','#ff9eb5','#c3a6ff','#ffb26b','#f6f0ff'];
+    for(var i=0;i<52;i++){
+      var fx=18+Math.random()*(w-36),fy=26+Math.random()*(h*0.52);
+      g.strokeStyle='rgba(74,92,44,0.95)';g.lineWidth=2.4;
+      g.beginPath();g.moveTo(w/2+(fx-w/2)*0.35,h);
+      g.quadraticCurveTo(fx+(Math.random()-0.5)*16,(fy+h)/2,fx,fy);g.stroke();
+      var cc=cols[Math.floor(Math.random()*cols.length)],pr=4.5+Math.random()*4.5;
+      g.fillStyle=cc;
+      for(var pt=0;pt<5;pt++){var pa2=pt/5*Math.PI*2;
+        g.beginPath();g.arc(fx+Math.cos(pa2)*pr*0.72,fy+Math.sin(pa2)*pr*0.72,pr*0.62,0,7);g.fill();}
+      g.fillStyle='#e8a33d';g.beginPath();g.arc(fx,fy,pr*0.42,0,7);g.fill();
+    }
+    for(var lf=0;lf<26;lf++){ /* leafy base */
+      g.fillStyle='hsla('+(78+Math.random()*26)+',38%,'+(26+Math.random()*14)+'%,0.95)';
+      g.beginPath();g.ellipse(20+Math.random()*(w-40),h*0.72+Math.random()*h*0.26,
+        7+Math.random()*10,3.5+Math.random()*4,Math.random()*3,0,7);g.fill();
+    }
+  });
+  var FLOWER_COUNT=LOWSPEC?520:Math.round(CONFIG.valley.flowerCount*(MOBILE?1:1.5));
+  var flowers=[];guard=0;
+  while(flowers.length<FLOWER_COUNT&&guard++<FLOWER_COUNT*30){
+    var fx3,fz3;
+    if(Math.random()<0.64){            /* trackside meadow band */
+      var fi2=Math.floor(Math.random()*N),fs=Math.random()<0.5?-1:1;
+      var fd=13.6+Math.pow(Math.random(),1.5)*24;
+      fx3=pts[fi2].x+normals[fi2].x*fd*fs+(Math.random()-0.5)*10;
+      fz3=pts[fi2].z+normals[fi2].z*fd*fs+(Math.random()-0.5)*10;
+    }else{                             /* open meadow patches */
+      var fa3=Math.random()*Math.PI*2,fr4=30+Math.pow(Math.random(),0.8)*290;
+      fx3=TRACK_CX+Math.cos(fa3)*fr4;fz3=TRACK_CZ+Math.sin(fa3)*fr4;
+    }
+    var fdt=distToTrack(fx3,fz3);
+    if(fdt<13.2||inLake(fx3,fz3,1.05))continue;
+    var fw=1.15+Math.random()*0.85,fc=tint(0.12);
+    flowers.push({x:fx3,z:fz3,y:groundHeight(fx3,fz3)-0.05,w:fw,h:0.55+Math.random()*0.42,
+      rot:Math.random()*Math.PI,r:fc[0],g:fc[1],b:fc[2],dTrack:fdt});
+  }
+  if(CONFIG.valley.lakeEnabled)for(var lf2=0;lf2<130;lf2++){ /* shore flower ring */
+    var la2=Math.random()*Math.PI*2,ln2=1.06+Math.random()*0.18;
+    var lx3=LAKE.x+Math.cos(la2)*LAKE.rx*ln2,lz3=LAKE.z+Math.sin(la2)*LAKE.rz*ln2;
+    var fw2=1.1+Math.random()*0.8,fc2=tint(0.12);
+    flowers.push({x:lx3,z:lz3,y:groundHeight(lx3,lz3)-0.05,w:fw2,h:0.55+Math.random()*0.4,
+      rot:Math.random()*Math.PI,r:fc2[0],g:fc2[1],b:fc2[2],dTrack:distToTrack(lx3,lz3)});
+  }
+  flowers.sort(function(a,b){return a.dTrack-b.dTrack;}); /* nearest first: Quality trim keeps trackside blooms */
+  crossPlanes(flowerTex,flowers,2,foliageMat(flowerTex,0.045,0x3a3418,0.5),false);
+
+  /* ---- Granite boulders + rocky cliff outcrops (shared material) ---- */
+  function jitterGeo(geo,amt){ /* deterministic per-vertex jitter: duplicated verts move together */
+    var pp=geo.attributes.position;
+    for(var vi=0;vi<pp.count;vi++){
+      var vx=pp.getX(vi),vy=pp.getY(vi),vz=pp.getZ(vi);
+      var hh=Math.sin(vx*12.9898+vy*78.233+vz*37.719)*43758.5453;
+      var sc2=1+((hh-Math.floor(hh))-0.5)*amt;
+      pp.setXYZ(vi,vx*sc2,vy*sc2,vz*sc2);
+    }
+    geo.computeVertexNormals();return geo;
+  }
+  function graniteColors(geo,topWarm){ /* slate-grey base warming to sunlit granite on top */
+    var pp=geo.attributes.position,cc=[];
+    geo.computeBoundingBox();
+    var bb=geo.boundingBox,span=Math.max(0.001,bb.max.y-bb.min.y);
+    for(var vi=0;vi<pp.count;vi++){
+      var ty=(pp.getY(vi)-bb.min.y)/span;
+      var hh=Math.sin(pp.getX(vi)*9.1+pp.getY(vi)*14.7+pp.getZ(vi)*6.3)*0.5+0.5;
+      var base=0.42+ty*0.30+hh*0.14;
+      cc.push(base*(1+topWarm*ty),base*(0.97+topWarm*0.55*ty),base*(0.92+topWarm*0.2*ty));
+    }
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(cc,3));
+    return geo;
+  }
+  var graniteMat=regEnv(new THREE.MeshStandardMaterial({vertexColors:true,
+    roughness:0.93,metalness:0,flatShading:true}),0.30);
+
+  var BOULDER_COUNT=LOWSPEC?38:Math.round(CONFIG.valley.boulderCount*(MOBILE?1:1.5));
+  var boulders=[];guard=0;
+  while(boulders.length<BOULDER_COUNT&&guard++<BOULDER_COUNT*40){
+    var bx3,bz3;
+    if(Math.random()<0.7){             /* outer curves + trackside slopes */
+      var bti=Math.floor(Math.random()*N),bts=Math.random()<0.5?-1:1;
+      var btd=15.8+Math.pow(Math.random(),1.4)*34;
+      bx3=pts[bti].x+normals[bti].x*btd*bts+(Math.random()-0.5)*12;
+      bz3=pts[bti].z+normals[bti].z*btd*bts+(Math.random()-0.5)*12;
+    }else{                             /* hillside scatter */
+      var ba3=Math.random()*Math.PI*2,br3=60+Math.random()*260;
+      bx3=TRACK_CX+Math.cos(ba3)*br3;bz3=TRACK_CZ+Math.sin(ba3)*br3;
+    }
+    var bdt=distToTrack(bx3,bz3);
+    if(bdt<15.2||inLake(bx3,bz3,1.16))continue; /* clear of barrier + car even at max size */
+    boulders.push({x:bx3,z:bz3,s:0.9+Math.pow(Math.random(),1.6)*1.9,dTrack:bdt});
+  }
+  if(CONFIG.valley.lakeEnabled)for(var sb=0;sb<9;sb++){ /* shore boulders, half in the water */
+    var sa=Math.random()*Math.PI*2,sn=0.90+Math.random()*0.16;
+    var sx3=LAKE.x+Math.cos(sa)*LAKE.rx*sn,sz3=LAKE.z+Math.sin(sa)*LAKE.rz*sn;
+    boulders.push({x:sx3,z:sz3,s:0.8+Math.random()*1.1,dTrack:distToTrack(sx3,sz3)});
+  }
+  boulders.sort(function(a,b){return a.dTrack-b.dTrack;});
+  var boulderMesh=new THREE.InstancedMesh(
+    graniteColors(jitterGeo(new THREE.IcosahedronGeometry(1,0),0.42),0.16),
+    graniteMat,Math.max(1,boulders.length));
+  boulders.forEach(function(bd3,idx){
+    e.set(Math.random()*0.6,Math.random()*Math.PI*2,Math.random()*0.6);q.setFromEuler(e);
+    p.set(bd3.x,groundHeight(bd3.x,bd3.z)+bd3.s*0.30,bd3.z);
+    s.set(bd3.s,bd3.s*(0.62+Math.random()*0.26),bd3.s*(0.8+Math.random()*0.35));
+    m4.compose(p,q,s);boulderMesh.setMatrixAt(idx,m4);
+    var bv=0.86+Math.random()*0.30;
+    boulderMesh.setColorAt(idx,col.setRGB(bv,bv*0.98,bv*0.94));
+  });
+  boulderMesh.count=boulders.length;
+  boulderMesh.castShadow=!LOWSPEC;boulderMesh.receiveShadow=true;boulderMesh.frustumCulled=false;
+  scene.add(boulderMesh);
+  foliageMeshes.push({mesh:boulderMesh,full:boulders.length,group:1});
+
+  /* Cliff outcrops: merged granite shards in the near-midground, tall
+     enough to throw long golden-hour shadows (MED/HIGH shadow map). */
+  var cliffParts=[];
+  [[0,1.55,0,1.15,3.1,1.05,0.12,0.4],[-0.95,0.95,0.25,0.85,1.9,0.8,-0.3,1.2],
+   [0.95,1.05,-0.2,0.8,2.1,0.85,0.35,2.1],[0.25,0.7,0.85,0.7,1.4,0.7,0.5,0.9],
+   [-0.3,0.6,-0.85,0.75,1.25,0.7,-0.45,2.8],[1.45,0.45,0.55,0.55,0.9,0.55,0.7,1.7],
+   [-1.5,0.4,-0.4,0.6,0.8,0.6,-0.65,0.2]].forEach(function(sh){
+    var g2=jitterGeo(new THREE.DodecahedronGeometry(1,0),0.34);
+    if(!g2.index){ /* polyhedron geos are non-indexed; mergeGeos needs an index */
+      var ii=[];for(var iv=0;iv<g2.attributes.position.count;iv++)ii.push(iv);
+      g2.setIndex(ii);
+    }
+    var q2=new THREE.Quaternion().setFromEuler(new THREE.Euler(sh[6],sh[7],sh[6]*0.6));
+    g2.applyMatrix4(new THREE.Matrix4().compose(
+      new THREE.Vector3(sh[0],sh[1],sh[2]),q2,new THREE.Vector3(sh[3],sh[4],sh[5])));
+    cliffParts.push(g2);
+  });
+  var cliffGeo=graniteColors(mergeGeos(cliffParts),0.22);
+  var CLIFF_COUNT=LOWSPEC?20:Math.round(CONFIG.valley.cliffCount*(MOBILE?1:1.45));
+  var cliffs=[],cliffPts=[];guard=0;
+  while(cliffs.length<CLIFF_COUNT&&guard++<CLIFF_COUNT*60){
+    var cx3,cz3;
+    if(Math.random()<0.78){            /* hillsides beside the circuit */
+      var cti=Math.floor(Math.random()*N),cts=Math.random()<0.5?-1:1;
+      var ctd=60+Math.pow(Math.random(),1.3)*120;
+      cx3=pts[cti].x+normals[cti].x*ctd*cts+(Math.random()-0.5)*26;
+      cz3=pts[cti].z+normals[cti].z*ctd*cts+(Math.random()-0.5)*26;
+    }else{                             /* outer valley walls */
+      var ca3=Math.random()*Math.PI*2,cr3=170+Math.random()*210;
+      cx3=TRACK_CX+Math.cos(ca3)*cr3;cz3=TRACK_CZ+Math.sin(ca3)*cr3;
+    }
+    var cdt=distToTrack(cx3,cz3);
+    if(cdt<56||inLake(cx3,cz3,1.55))continue; /* never near the road or the lake */
+    var okC=true;
+    for(var cp=0;cp<cliffPts.length;cp++){
+      var cdx=cliffPts[cp][0]-cx3,cdz=cliffPts[cp][1]-cz3;
+      if(cdx*cdx+cdz*cdz<38*38){okC=false;break;}
+    }
+    if(!okC)continue;
+    cliffPts.push([cx3,cz3]);
+    cliffs.push({x:cx3,z:cz3,sy:3.4+Math.random()*4.2,sxz:3.6+Math.random()*4.6,dTrack:cdt});
+  }
+  cliffs.sort(function(a,b){return a.dTrack-b.dTrack;});
+  var cliffMesh=new THREE.InstancedMesh(cliffGeo,graniteMat,Math.max(1,cliffs.length));
+  cliffs.forEach(function(cf,idx){
+    e.set((Math.random()-0.5)*0.07,Math.random()*Math.PI*2,(Math.random()-0.5)*0.07);q.setFromEuler(e);
+    p.set(cf.x,groundHeight(cf.x,cf.z)-1.6,cf.z);
+    s.set(cf.sxz,cf.sy,cf.sxz*(0.8+Math.random()*0.4));
+    m4.compose(p,q,s);cliffMesh.setMatrixAt(idx,m4);
+    var cv=0.84+Math.random()*0.32;
+    cliffMesh.setColorAt(idx,col.setRGB(cv,cv*0.97,cv*0.92));
+  });
+  cliffMesh.count=cliffs.length;
+  cliffMesh.castShadow=!LOWSPEC;cliffMesh.receiveShadow=true;cliffMesh.frustumCulled=false;
+  scene.add(cliffMesh);
+  foliageMeshes.push({mesh:cliffMesh,full:cliffs.length,group:1});
 })();
 
 
@@ -2261,10 +2530,103 @@ function distToTrack(x,z){return nearestSampleXZ(x,z).dist;}
       vertexColors:true,side:THREE.DoubleSide,fog:true}));
     mesh.frustumCulled=false;scene.add(mesh);
   }
-  ridgeRing(560,16,42,0x4e4034,0x7d5a40,1.7);   /* near forested hills */
-  ridgeRing(705,34,82,0x6b4a44,0x9a6a58,4.2);   /* mid mauve ridge */
-  ridgeRing(855,60,140,0x8a5f5e,0xb98a7a,8.9);  /* far peaks melting into sunset haze */
+  ridgeRing(560,22,58,0x3d4c2c,0x77603c,1.7);   /* near forested slopes */
+  ridgeRing(705,40,95,0x74504a,0xa8785e,4.2);   /* mid mauve ridge */
+  ridgeRing(855,70,160,0x96686a,0xc99a82,8.9);  /* far peaks melting into golden-peach haze */
 })();
+
+/* ================= Valley lake + drifting pollen motes =================
+   Calm reflective water in the low valley bend: env-map sky reflection,
+   animated ripple normals and a sun glint path (1 draw call). Sparse
+   sunlit pollen drifts lazily around the truck (THREE.Points, 1 draw
+   call, count trimmed by Quality tier in applyQuality). */
+var lakeMat=null,pollen=null,pollenMat=null;
+(function(){
+  if(CONFIG.valley.lakeEnabled){
+    var rimMin=1e9;
+    for(var ri2=0;ri2<24;ri2++){
+      var ra2=ri2/24*Math.PI*2;
+      rimMin=Math.min(rimMin,groundHeight(LAKE.x+Math.cos(ra2)*LAKE.rx,LAKE.z+Math.sin(ra2)*LAKE.rz));
+    }
+    var waterY=rimMin-0.55; /* below the lowest rim point: shoreline never floods the bank */
+    var nc=document.createElement('canvas');nc.width=nc.height=256;
+    var ng=nc.getContext('2d');ng.fillStyle='#808080';ng.fillRect(0,0,256,256);
+    for(var nb=0;nb<340;nb++){ /* soft ripple height blobs */
+      var bx4=Math.random()*256,by4=Math.random()*256,br4=6+Math.random()*22;
+      var grd=ng.createRadialGradient(bx4,by4,0,bx4,by4,br4);
+      grd.addColorStop(0,Math.random()<0.5?'rgba(255,255,255,0.20)':'rgba(0,0,0,0.20)');
+      grd.addColorStop(1,'rgba(128,128,128,0)');
+      ng.fillStyle=grd;ng.beginPath();ng.arc(bx4,by4,br4,0,7);ng.fill();
+    }
+    var src=ng.getImageData(0,0,256,256),dst=ng.createImageData(256,256);
+    function hv(x,y){return src.data[(((y+256)%256)*256+((x+256)%256))*4];}
+    for(var yy=0;yy<256;yy++)for(var xx=0;xx<256;xx++){ /* Sobel height -> normal */
+      var dxn=(hv(xx-1,yy)-hv(xx+1,yy))/255*1.6,dyn=(hv(xx,yy-1)-hv(xx,yy+1))/255*1.6;
+      var inv=1/Math.sqrt(dxn*dxn+dyn*dyn+1),oo=(yy*256+xx)*4;
+      dst.data[oo]=(dxn*inv*0.5+0.5)*255;dst.data[oo+1]=(dyn*inv*0.5+0.5)*255;
+      dst.data[oo+2]=(inv*0.5+0.5)*255;dst.data[oo+3]=255;
+    }
+    ng.putImageData(dst,0,0);
+    var waterNrm=new THREE.CanvasTexture(nc);
+    waterNrm.wrapS=waterNrm.wrapT=THREE.RepeatWrapping;waterNrm.repeat.set(5,5);
+    lakeMat=regEnv(new THREE.MeshStandardMaterial({color:0x2f5d68,roughness:0.07,
+      metalness:0,transparent:true,opacity:0.93,normalMap:waterNrm,
+      normalScale:new THREE.Vector2(0.32,0.32)}),1.7); /* strong sky reflection */
+    var lakeGeo=new THREE.CircleGeometry(1,56);lakeGeo.rotateX(-Math.PI/2);
+    var lake=new THREE.Mesh(lakeGeo,lakeMat);
+    lake.scale.set(LAKE.rx*1.04,1,LAKE.rz*1.04); /* edge buried under the bank */
+    lake.position.set(LAKE.x,waterY,LAKE.z);
+    lake.receiveShadow=true;lake.renderOrder=2;scene.add(lake);
+  }
+  var pollenCount=(!WIND_OK||LOWSPEC)?0:Math.round(CONFIG.valley.pollenCount*(MOBILE?1:1.7));
+  if(pollenCount>0){
+    var pp2=new Float32Array(pollenCount*3),ps=new Float32Array(pollenCount);
+    for(var pi2=0;pi2<pollenCount;pi2++){
+      pp2[pi2*3]=(Math.random()-0.5)*90;
+      pp2[pi2*3+1]=0.3+Math.random()*21;
+      pp2[pi2*3+2]=(Math.random()-0.5)*90;
+      ps[pi2]=Math.random();
+    }
+    var pgeo=new THREE.BufferGeometry();
+    pgeo.setAttribute('position',new THREE.BufferAttribute(pp2,3));
+    pgeo.setAttribute('aSeed',new THREE.BufferAttribute(ps,1));
+    pollenMat=new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+      uniforms:{uTime:{value:0}},
+      vertexShader:[
+        'attribute float aSeed; uniform float uTime; varying float vA;',
+        'void main(){',
+        ' vec3 p=position;',
+        ' float t=uTime*(0.30+aSeed*0.35);',
+        ' p.x=mod(p.x+t*1.15+aSeed*37.0,90.0)-45.0;', /* lazy drift, wrapping in a 90 m box */
+        ' p.z=mod(p.z+t*0.72+aSeed*53.0,90.0)-45.0;',
+        ' p.y+=sin(uTime*0.45+aSeed*40.0)*1.1;',
+        ' vec4 mv=modelViewMatrix*vec4(p,1.0);',
+        ' float dist=max(1.0,-mv.z);',
+        ' gl_PointSize=clamp((120.0*(0.45+aSeed*0.75))/dist,1.0,7.0);',
+        ' float tw=0.5+0.5*sin(uTime*(0.7+aSeed*0.9)+aSeed*80.0);',
+        ' vA=(0.12+0.38*tw*tw)*(1.0-smoothstep(24.0,46.0,dist))*smoothstep(1.2,4.0,dist);',
+        ' gl_Position=projectionMatrix*mv; }'].join('\n'),
+      fragmentShader:[
+        'varying float vA;',
+        'void main(){',
+        ' vec2 c=gl_PointCoord-0.5;',
+        ' float fall=1.0-smoothstep(0.05,0.5,length(c));',
+        ' gl_FragColor=vec4(vec3(1.0,0.83,0.56),vA*fall); }'].join('\n')
+    });
+    pollen=new THREE.Points(pgeo,pollenMat);
+    pollen.frustumCulled=false;pollen.renderOrder=6;
+    pollen.userData.full=pollenCount;
+    scene.add(pollen);
+  }
+})();
+function updateValleyFx(t){ /* called once per frame beside the wind clock */
+  if(lakeMat&&lakeMat.normalMap)lakeMat.normalMap.offset.set(t*0.0075,t*0.0048);
+  if(pollen){
+    pollenMat.uniforms.uTime.value=t;
+    pollen.position.set(visPos.x,visPos.y,visPos.z); /* motes travel with the truck */
+  }
+}
 
 /* Start gantry */
 (function(){
@@ -5457,6 +5819,7 @@ function frame(now){
     if(state!=='paused')updateParticles(dt);
     updateDebugLine(dt);
     windUniform.value=now/1000;
+    updateValleyFx(now/1000); /* lake shimmer + pollen drift */
     if(gradePass)gradePass.uniforms.uTime.value=now/1000;
     updateFilmGrain(now);
     if(composerActive){ /* ULTRA/HIGH desktop only; LOW/MED/phone render direct */
