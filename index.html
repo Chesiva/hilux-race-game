@@ -121,12 +121,32 @@
     cursor:pointer; touch-action:manipulation; white-space:nowrap;
     box-shadow:0 2px 14px rgba(0,0,0,.45); }
   #btnCam:active { background:rgba(255,140,40,.75); }
+  /* manual Reset-to-Track: small round button in the top HUD bar
+     (flex item, clear of pedals/minimap at every landscape size) */
+  #btnReset { pointer-events:auto; position:relative; z-index:6; align-self:center;
+    width:44px; height:44px; min-width:44px; border-radius:50%;
+    border:1.5px solid rgba(255,200,140,.65); background:rgba(12,10,28,.72);
+    color:#ffe3ba; font-size:21px; font-weight:900; line-height:1;
+    cursor:pointer; touch-action:manipulation;
+    box-shadow:0 2px 10px rgba(0,0,0,.4); }
+  #btnReset:active { background:rgba(255,140,40,.75); color:#fff; }
   #camMode { font-size:14px; font-weight:900; letter-spacing:.5px; line-height:1; }
   @media (max-width:639px) {
     /* narrow portrait: top bar is full, so CAM drops to the right column
        (portrait screens are tall — no pedal overlap at this height) */
     #btnCam { position:absolute; top:calc(232px + env(safe-area-inset-top,0px)); right:0;
       padding:10px 14px; }
+    /* narrow portrait is tall: reset drops under the minimap instead */
+    #btnReset { position:absolute; top:calc(232px + env(safe-area-inset-top,0px)); left:0; }
+  }
+  @media (max-width:760px) {
+    #hudTop { gap:6px; }
+    .plate { padding:5px 8px; }
+    #lapBox, #posBox { font-size:16px; }
+    #timeBox .t { font-size:16px; }
+    #timeBox .row { font-size:10.5px; white-space:nowrap; }
+    #btnCam { padding:9px 12px; min-height:44px; }
+    #camMode { font-size:12px; }
   }
   #qName { font-size:9.5px; font-weight:900; letter-spacing:.5px; line-height:1; }
   #qFps { font-size:10px; font-weight:700; color:#ffc98a; line-height:1; font-variant-numeric:tabular-nums; }
@@ -162,9 +182,22 @@
     left:12px; right:12px; font-size:11.5px; line-height:1.45; color:rgba(255,255,255,.86);
     text-shadow:0 1px 6px rgba(0,0,0,.75); }
   #finishScreen, #pauseScreen { display:none; }
-  #finishTimes { margin:16px 0 22px; font-size:17px; line-height:1.9; font-variant-numeric:tabular-nums;
-    background:rgba(12,10,28,.55); border:1px solid rgba(255,180,90,.35); border-radius:14px; padding:14px 30px; }
+  #finishTimes { margin:14px 0 10px; font-size:17px; line-height:1.9; font-variant-numeric:tabular-nums;
+    background:rgba(12,10,28,.55); border:1px solid rgba(255,180,90,.35); border-radius:14px; padding:12px 30px; }
   #finishTimes b { color:#ffb04a; }
+  /* finish podium: final standings, you highlighted */
+  #podiumList { margin:0 0 20px; min-width:min(88vw,380px);
+    background:rgba(12,10,28,.62); border:1px solid rgba(255,180,90,.4);
+    border-radius:14px; padding:10px 18px; }
+  .podiumRow { display:flex; align-items:center; gap:12px; padding:7px 8px;
+    border-radius:9px; font-size:16px; font-weight:800; text-align:left;
+    font-variant-numeric:tabular-nums; }
+  .podiumRow + .podiumRow { border-top:1px solid rgba(255,200,140,.16); }
+  .podiumRow .prank { min-width:44px; color:#ffc98a; font-weight:900; letter-spacing:.5px; }
+  .podiumRow .pname { flex:1; font-family:"Noto Sans Tamil","Segoe UI",system-ui,sans-serif; }
+  .podiumRow .pgap { color:#9fe8ff; font-size:13.5px; font-weight:800; white-space:nowrap; }
+  .podiumRow.me { background:rgba(255,150,50,.22); outline:1px solid rgba(255,180,90,.65); }
+  .podiumRow.me .pname { color:#ffe3ba; }
   #loading { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; gap:14px;
     align-items:center; justify-content:center; text-align:center; padding:20px;
     background:linear-gradient(180deg, rgba(44,26,66,.30), rgba(64,30,22,.42));
@@ -216,8 +249,9 @@
 <div id="hud">
   <div id="hudTop">
     <div class="plate" id="lapBox"><small>LAP</small><span id="lapNum">1 / 3</span></div>
-    <div class="plate" id="posBox"><small>POS</small><span id="posNum">3/4</span><span id="gapNum"></span></div>
+    <div class="plate" id="posBox"><small>POS</small><span id="posNum">3RD / 4</span><span id="gapNum"></span></div>
     <button id="btnCam" aria-label="Camera: chase or cockpit" aria-pressed="false"><span id="camMode">CAM: CHASE</span></button>
+    <button id="btnReset" aria-label="Reset to track" title="Reset to track (R)">↺</button>
     <div class="plate" id="timeBox">
       <div class="t" id="totalTime">0:00.000</div>
       <div class="row">LAP <b id="lapTime">0:00.000</b> &nbsp; BEST <b id="bestTime">--:--.---</b></div>
@@ -271,8 +305,9 @@
 </div>
 
 <div class="screen" id="finishScreen">
-  <h1>🏆 <span class="accent">FINISH!</span></h1>
+  <h1 id="finishTitle">🏆 <span class="accent">FINISH!</span></h1>
   <div id="finishTimes"></div>
+  <div id="podiumList" aria-label="Final standings"></div>
   <button class="bigbtn" id="btnAgain">↻ RACE AGAIN</button>
 </div>
 
@@ -329,6 +364,9 @@ var CONFIG={
          damping yaw + adding lateral grip (post-impact spin guard).
        hapticsEnabled: mobile micro-vibration (kerb tick, wall/rival
          thud). Set false to silence the motor completely. --- */
+    minEscapeTurnRate:0.55, /* rad/s minimum nose-pivot rate off-track / at a barrier
+                               at walking pace, so you can always steer back to the
+                               asphalt even at 0-5 km/h (fades out by ~25 km/h) */
     steerCurveExp:1.45,
     trailBrakeTurnBonus:0.22,
     yawInertia:0.35,
@@ -397,7 +435,7 @@ var CONFIG={
     maxReverse:-8.5,
     torque:7.4,           /* m/s^2 launch shove — raise = stronger pull */
     torqueTop:62,         /* torque tapers to zero near this m/s */
-    brake:12.5, reverseAccel:4.8, offTrackPower:0.55
+    brake:12.5, reverseAccel:6.0, offTrackPower:0.85 /* generous grass torque + instant reverse: dirt never traps you */
   },
   suspension:{
     rollGain:0.0074,      /* rad body roll per m/s^2 cornering — raise = heavier lean */
@@ -422,10 +460,10 @@ var CONFIG={
          moves; HIGHER = tighter, more locked-on. Every camera ease
          derives from it via 1-exp(-k*dt), so it feels identical at
          any frame rate and never step-kicks.
-       duelFovBoost: extra FOV degrees that swell in gently while you
-         run door-to-door in a DUEL / close overtake, then ease back. */
+       closeFovBoost: extra FOV degrees that swell in gently while you
+         run door-to-door in a close overtake, then ease back. */
     cameraLerp:5.5,            /* 1/s master camera damping — lower = smoother/dreamier */
-    duelFovBoost:3.0,          /* deg FOV swell during DUEL close racing (+2..+4 sweet) */
+    closeFovBoost:3.0,          /* deg FOV swell during close door-to-door racing (+2..+4 sweet) */
     speedShake:0.020, kerbShake:0.050, offTrackShake:0.060,
     /* --- COCKPIT camera (CAM button / C key: CHASE <-> COCKPIT) ---
        The Hilux .glb interior is merged into the body mesh (dashboard /
@@ -492,68 +530,50 @@ var CONFIG={
     voiceVolume:0.95,     /* lap voice volume — raise = louder voice */
     voiceDuck:0.55        /* engine gain multiplier while voice speaks */
   },
-  /* --- AI rivals: make them HARDER by raising baseSpeedFactor (1.02 =
-         brutal) and aggression (0.9 = late braking, bold overtakes);
-         EASIER by lowering them (0.90 / 0.3). rubberBandStrength is
-         the elastic pack-leash strength: higher = rivals ease/boost
-         sooner to stay in their gap band (smooth speed only, never
-         a teleport). aiCount (0-3) applies on the next race restart.
-         --- Rival personalities (CONFIG.ai.rivals, same order as names):
-         [0] மின்னல் மீனா lead racer, [1] வேக வேலு defender,
-         [2] புயல் பாண்டி chaser. speedFactor = pace vs the others,
-         cornerFactor = cornering grip, brakeFactor = brake strength,
-         minTrailMeters/maxLeadMeters = the signed gap band vs you
-         (metres, + = ahead of you) each rival is leashed to: Meena
-         +10..+32 ahead as your target, Velu -4..+18 beside/ahead,
-         Pandi -18..+6 hunting behind/beside. stoppedSpeed = pace
-         cap while you are stopped/slow (playerSpeed < 6).
-         --- DRAFT (slipstream): draftRange/draftBoostAccel/draftTopBonus.
+  /* --- AI rivals: HONEST independent racing pace, NO rubber-banding.
+         Each rival drives its own race at a fixed pace (fraction of
+         your truck's top speed, applied to top speed AND cornering
+         speed): rivals never slow down because you braked/crashed,
+         and never boost to stay glued beside you. The only time a
+         rival lifts for you is real traffic — you are physically in
+         its lane ahead — and then it steers into the clear lane to
+         overtake, exactly like it does for another rival.
+         Make them HARDER by raising pace (1.0 = your exact top
+         speed) or aggression (later braking); EASIER by lowering
+         pace. aiCount (0-3) applies on the next race restart.
+         --- Rival pace (CONFIG.ai.rivals, same order as names):
+         [0] மின்னல் மீனா 98.5% — fastest rival, beatable with clean
+             cornering + slipstream DRAFT;
+         [1] வேக வேலு 95% — fast mid-pack challenger;
+         [2] புயல் பாண்டி 91% — steady pack battler.
+         accel = launch/corner-exit shove, brakeFactor = brake
+         strength. cornerLatRef = lateral-g reference at 100% pace
+         (corner speed scales with pace, so 91% corners at 91%).
+         --- DRAFT (slipstream): draftRange/draftBoostAccel/draftTopBonus,
+         only while trailing closely behind another truck.
          --- Names: edit namesTamil, or set USE_ENGLISH_NAMES:true. --- */
   ai:{
     aiCount:3,              /* number of AI rivals on the grid (0-3) */
-    baseSpeedFactor:0.97,   /* rival top speed vs yours — raise = faster rivals */
-    rubberBandStrength:0.55,/* elastic leash strength — raise = tighter pack */
-    aggression:0.6,         /* corner speed, braking + overtaking boldness (0-1) */
+    rubberBand:0,           /* OFF, permanently: no player-speed mirroring, no leash */
+    aggression:0.6,         /* braking + overtaking boldness (0-1) */
+    cornerLatRef:16.9,      /* m/s^2 lateral-g ceiling at 100% pace (yours: 17.5) */
     USE_ENGLISH_NAMES:false,/* false = Tamil badges, true = English names below */
     namesTamil:['மின்னல் மீனா','வேக வேலு','புயல் பாண்டி'],
     namesEnglish:['Minnal Meena','Vega Velu','Puyal Pandi'],
     maxBumpSpeedDelta:1.2,  /* m/s max speed change from one car-to-car bump — never a launch */
     bumpCooldown:0.3,       /* s between bump SOUND/sparks only — positional separation NEVER waits for this */
-    /* --- DUEL: sustained door-to-door side-by-side battle ---
-       When you pull within duelRange metres (longitudinally) of a
-       rival on asphalt, that rival eases into a DUEL for a random
-       duelDuration [min,max] seconds: its speed blends to match yours
-       (within duelSpeedMatch, e.g. 0.03 = +-3%) and it holds a clean
-       parallel lane gap of carWidth+1.1 m beside you, so you run
-       nose-to-nose for a thrilling stretch instead of snapping past.
-       Raise duelRange/duelDuration for longer battles; raise
-       duelSpeedMatch if rivals feel too glued to your speed.
-       lateralSoftness: soft-rub spring stiffness (1/s) — contact push
-       speed = overlap x lateralSoftness, capped at maxRubPush m/s.
-       LOWER = gentler, heavier door-to-door rubbing; higher = firmer
-       separation. Never an instant position kick either way. */
-    duelRange:14,           /* m longitudinal gap that triggers a DUEL */
-    duelDuration:[2.5,4.5], /* s [min,max] a DUEL lasts once triggered */
-    duelSpeedMatch:0.03,    /* rival speed matches yours within +-3% in a DUEL */
-    duelCooldown:6.0,       /* s before the same rival can DUEL again (pass completes) */
-    carWidth:2.076,         /* m MEASURED world width of the Hilux (Box3 at load; DUEL lane gap = carWidth + 1.1) */
+    carWidth:2.076,         /* m MEASURED world width of the Hilux (Box3 at load) */
     carLength:5.305,        /* m MEASURED world length (Box3 at load, updated live in COLLIDER) */
-    minRivalGapMeters:16,   /* rivals closer than this in similar lanes: trailing rival eases + shifts lane (no 3-car roadblock) */
     collisionSkin:0.08,     /* m extra gap the solid solver leaves between truck bodies */
     solverIterations:4,     /* positional separation passes per fixed substep, all pairs, never cooldown-gated */
-    lateralSoftness:5.5,    /* legacy (soft-rub era); solid solver uses collisionSkin/solverIterations */
-    maxRubPush:2.4,         /* legacy cap, kept for config compatibility */
     draftRange:22,          /* m behind a rival where the slipstream starts building */
     draftBuildTime:1.4,     /* s tucked in behind to reach full DRAFT boost */
     draftBoostAccel:2.6,    /* m/s^2 extra shove at full DRAFT — raise = stronger slingshot */
     draftTopBonus:4.5,      /* m/s extra top speed at full DRAFT */
     rivals:[
-      {role:'lead',    speedFactor:1.035,cornerFactor:1.07,brakeFactor:1.10,
-       accel:7.4,minTrailMeters:26,maxLeadMeters:36,stoppedSpeed:14}, /* மின்னல் மீனா: fast lead target +26..+36 ahead */
-      {role:'defender',speedFactor:0.995,cornerFactor:1.02,brakeFactor:1.00,
-       accel:6.8,minTrailMeters:8,maxLeadMeters:16,stoppedSpeed:12}, /* வேக வேலு: next target +8..+16 ahead, open lane */
-      {role:'chaser',  speedFactor:1.010,cornerFactor:1.04,brakeFactor:1.05,
-       accel:7.1,minTrailMeters:-16,maxLeadMeters:-10,stoppedSpeed:10} /* புயல் பாண்டி: rear chaser -16..-10 behind, mirrors */
+      {pace:0.985,accel:7.2,brakeFactor:1.06}, /* மின்னல் மீனா: 98.5% pace, fastest rival */
+      {pace:0.95, accel:6.9,brakeFactor:1.00}, /* வேக வேலு: 95% pace, mid-pack challenger */
+      {pace:0.91, accel:6.5,brakeFactor:0.96}  /* புயல் பாண்டி: 91% pace, steady pack battler */
     ]
   }
 };
@@ -2905,6 +2925,14 @@ var _f=new THREE.Vector3(),_side=new THREE.Vector3(),_rel=new THREE.Vector3(),
     _out=new THREE.Vector3(),_cf=new THREE.Vector3(),_cside=new THREE.Vector3();
 var REDUCED_MOTION=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
 var nearIdx=0,lateral=0,offTrack=false,shake=0;
+/* --- anti-stuck recovery state: barrierContact is set by the barrier
+   resolve / collision settle each substep; stuckTimer accumulates
+   while off-track or at a barrier, barely moving, with a pedal or
+   steering held; recoverT>0 runs the smooth shoulder realignment
+   blend (from -> to pose, ~0.38 s) inside updateCar. --- */
+var barrierContact=false,stuckTimer=0,recoverT=0;
+var recoverFromX=0,recoverFromZ=0,recoverFromHeading=0;
+var recoverToX=0,recoverToZ=0,recoverDh=0;
 var lap=1,lapStart=0,raceStart=0,lapTimes=[],bestLap=null,passedHalf=false,raceTime=0,lapTimeNow=0;
 var countdownT=0,countShown=-1,menuAngle=0,finishShown=false,pausedFrom='racing';
 var input={left:false,right:false,gas:false,brake:false};
@@ -2926,12 +2954,12 @@ function hapticPulse(ms,strong){
 }
 /* cinematic chase state, written by updateAI, read by physics/camera/audio */
 var draftAmount=0,draftActive=false,fovPunch=0;
-/* DUEL camera swell: duelTargetAmt is set by updateAI (1 while running
-   door-to-door), duelAmount is its exponentially-damped twin read by the
+/* Close-pass camera swell: closeTargetAmt is set by updateAI (1 while running
+   door-to-door), closeAmount is its exponentially-damped twin read by the
    camera — FOV swells/eases with zero step kicks. playerRubVel is the
    soft-rub separating velocity applied to YOUR truck on contact
    (smoothed spring, capped — never an instant position kick). */
-var duelAmount=0,duelTargetAmt=0;
+var closeAmount=0,closeTargetAmt=0;
 var playerRubVelX=0,playerRubVelZ=0,shakePhase=0,camVibPhase=0;
 var rivalProx=0,rivalDoppler=0,rivalRoarBoost=0;
 /* --- PLAYER render interpolation (the forward/backward snap fix) ---
@@ -3004,8 +3032,13 @@ function syncPlayerVisualSnap(){
 }
 
 function startPose(){
-  var i=(N-5)%N;   /* ~24 m behind the line, on the plateau */
-  return {p:pts[i].clone(),h:Math.atan2(tangents[i].x,tangents[i].z),idx:i};
+  var i=(N-5)%N;   /* ~27 m behind the line, on the plateau */
+  /* staggered grid, left column (lane -4.3): Meena/Velu ahead in
+     their slots, Pandi behind in the right column — all 4 trucks
+     start BEHIND the start/finish line, 6 m row spacing */
+  var p=pts[i].clone();
+  p.x+=normals[i].x*-4.3;p.z+=normals[i].z*-4.3;
+  return {p:p,h:Math.atan2(tangents[i].x,tangents[i].z),idx:i};
 }
 /* Align the chassis to the road surface: nose pitches with the slope,
    body rolls with the banking. Suspension (bodyGroup) adds squat / dive /
@@ -3029,7 +3062,8 @@ function orientCar(dt,snap){
 }
 function resetCar(){
   var s=startPose();
-  pos.copy(s.p);heading=s.h;speed=0;steer=0;nearIdx=s.idx;lateral=0;
+  pos.copy(s.p);heading=s.h;speed=0;steer=0;nearIdx=s.idx;lateral=-4.3;
+  barrierContact=false;stuckTimer=0;recoverT=0;offTrack=false;
   vel.set(0,0,0);yawRate=0;steerAngle=0;accelSmooth=0;driftAmt=0;
   steerCurve=0;loadTransfer=0;latGSmooth=0;slipAngleDeg=0;
   bodyRoll=0;bodyPitch=0;pitchVel=0;rollVel=0;suspY=0;suspVelY=0;latAccelNow=0;slipNow=0;
@@ -3067,7 +3101,7 @@ function camHeight(){
 }
 function snapCamera(){
   camHeading=heading;camLat=0;camBank=0;camAccelLag=0;camFov=CONFIG.camera.fovRest;
-  duelAmount=0;duelTargetAmt=0;playerRubVelX=0;playerRubVelZ=0;shake=0;
+  closeAmount=0;closeTargetAmt=0;playerRubVelX=0;playerRubVelZ=0;shake=0;
   visPos.copy(pos);visHeading=heading;visSteerVis=steerVis;
   if(cameraMode==='COCKPIT'){
     /* snap straight to the driver eye: no swoop through the truck */
@@ -3585,6 +3619,7 @@ window.addEventListener('blur',function(){
 });
 
 function resetToTrack(){
+  recoverT=0;stuckTimer=0;barrierContact=false;
   var p=pts[nearIdx];
   pos.set(p.x,p.y,p.z);
   heading=Math.atan2(tangents[nearIdx].x,tangents[nearIdx].z);
@@ -3609,6 +3644,7 @@ function startRace(){
   resetRace();
   state='countdown';countdownT=3.0;countShown=-1;
   applyCameraMode(); /* saved COCKPIT takes over from the countdown */
+  el('msg').style.color='';el('msg').textContent='';
   el('msg').style.display='block';
 }
 function togglePause(){
@@ -3625,13 +3661,38 @@ function finishRace(){
   state='finished';
   applyCameraMode(); /* back to the exterior orbit for the finish */
   var total=lapTimes.reduce(function(a,b){return a+b;},0);
+  /* final standings by total lap progress (completed laps + spline
+     progress) at the moment you cross the line after lap 3 */
+  var meTotal=playerProgress();
+  var standings=[{name:'YOU',total:meTotal,me:true}];
+  for(var i=0;i<rivals.length;i++)
+    if(rivals[i].active)
+      standings.push({name:rivalDisplayName(i),total:rivals[i].total,me:false});
+  standings.sort(function(a,b){return b.total-a.total;});
+  var rank=1;
+  for(var k=0;k<standings.length;k++)if(standings[k].me)rank=k+1;
+  racePos=rank;
+  el('finishTitle').innerHTML=(rank===1?'🏆 ':'🏁 ')+
+    '<span class="accent">'+ordinal(rank)+
+    (rank===1?' — YOU WIN!':' PLACE')+'</span>';
   var html='';
   lapTimes.forEach(function(t,i){
     html+='Lap '+(i+1)+' &nbsp;<b>'+fmt(t)+'</b>'+(t===bestLap?' ⭐ best':'')+'<br>';
   });
-  html+='Total &nbsp;<b>'+fmt(total)+'</b><br>';
-  html+='Position &nbsp;<b>'+racePos+' / '+(activeRivals+1)+'</b>';
+  html+='Total &nbsp;<b>'+fmt(total)+'</b>';
   el('finishTimes').innerHTML=html;
+  var podium='';
+  standings.forEach(function(row,i){
+    var diff=row.total-meTotal;
+    var gap=row.me?fmt(total):
+      (diff>0.5?'+'+Math.round(diff)+' m ahead':
+       (diff<-0.5?'−'+Math.round(-diff)+' m':'level'));
+    podium+='<div class="podiumRow'+(row.me?' me':'')+'">'+
+      '<span class="prank">'+ordinal(i+1)+'</span>'+
+      '<span class="pname">'+row.name+'</span>'+
+      '<span class="pgap">'+gap+'</span></div>';
+  });
+  el('podiumList').innerHTML=podium;
   show('finishScreen',true);
   beep(880,0.35);setTimeout(function(){beep(1174,0.5);},220);
 }
@@ -3640,6 +3701,9 @@ el('btnAgain').addEventListener('click',startRace);
 el('btnRestart1').addEventListener('click',startRace);
 el('btnResume').addEventListener('click',togglePause);
 el('btnPause').addEventListener('click',function(){initAudio();togglePause();});
+el('btnReset').addEventListener('click',function(){
+  if(state==='racing')resetToTrack(); /* instant recovery, any time */
+});
 el('btnQuality').addEventListener('click',function(){setQuality((qTier+1)%4,false);});
 el('btnQualityStart').addEventListener('click',function(){setQuality((qTier+1)%4,false);});
 document.querySelectorAll('.qbtn').forEach(function(b){
@@ -3662,17 +3726,21 @@ el('btnSound').addEventListener('click',function(){
     soundOn?CONFIG.audio.master:0,audioCtx.currentTime,0.03);
 });
 
-/* ================= AI rivals: spline racers + elastic pack leash =================
+/* ================= AI rivals: honest independent spline racers =================
    Three rival Hiluxes race the closed spline: progress `s` (metres along
    the centreline) + dynamic `lane` offset, grounded on the same banked
    surface the player uses (surface height, slope pitch, banking roll,
    plus corner body-roll). Corner braking comes from the precomputed
-   signed curvature array. ONE targetSpeed per rival combines corner
-   braking + the elastic gap-band leash + DUEL speed-match (they never
-   fight each other), gaps are shortest signed circular distances, and
-   nothing ever teleports: speed/lane/heading/roll/pitch are all
-   exponentially damped and the visual pose is interpolated between
-   fixed physics steps, so close chasing is smooth at 60/90/120 Hz.
+   signed curvature array. ONE targetSpeed per rival = its fixed pace
+   (top speed + corner braking) capped only by real traffic ahead in
+   its lane. NO rubber-banding, NO player-speed mirroring, NO duel
+   speed-locking (CONFIG.ai.rubberBand = 0): if you brake or crash,
+   rivals keep racing at their own pace; if you are faster, you catch
+   and pass them for real. Gaps for traffic/draft are shortest signed
+   circular distances, standings use true lap totals, and nothing ever
+   teleports: speed/lane/heading/roll/pitch are all exponentially
+   damped and the visual pose is interpolated between fixed physics
+   steps, so close chasing is smooth at 60/90/120 Hz.
    Rival visuals are merged clones of the player truck (paint repainted,
    materials bucketed) — about 20 draw calls per rival instead of the
    GLB's 154 primitives, so mobile FPS stays smooth. No THREE allocations
@@ -3680,17 +3748,17 @@ el('btnSound').addEventListener('click',function(){
 /* Paint / grid / lane per rival; pace + personality live in
    CONFIG.ai.rivals (same order), names in CONFIG.ai.namesTamil. */
 var RIVAL_DEFS=[
-  {name:'Minnal Meena',paint:0xe39a26,dot:'#ffb02e',grid:30, lane:-4.3,baseLane:-2.6,
-   aggro:1.12,react:0.10,rough:0.24,cc:0.80},  /* sunset amber/gold, front row — lead racer */
-  {name:'Vega Velu',   paint:0x52779c,dot:'#6fa8dc',grid:12, lane: 4.3,baseLane: 2.7,
-   aggro:0.95,react:0.28,rough:0.38,cc:0.35},  /* matte slate blue — tight defender */
-  {name:'Puyal Pandi', paint:0xd7dce2,dot:'#eef2f7',grid:-13,lane:-4.3,baseLane:-0.6,
-   aggro:1.08,react:0.16,rough:0.20,cc:0.90}   /* stealth white/silver, behind you — chaser */
+  {name:'Minnal Meena',paint:0xe39a26,dot:'#ffb02e',grid:12, lane:-4.3,baseLane:-2.6,
+   aggro:1.12,react:0.10,rough:0.24,cc:0.80},  /* sunset amber/gold, pole slot, left column */
+  {name:'Vega Velu',   paint:0x52779c,dot:'#6fa8dc',grid:6,  lane: 4.3,baseLane: 2.7,
+   aggro:0.95,react:0.28,rough:0.38,cc:0.35},  /* matte slate blue, 2nd slot, right column */
+  {name:'Puyal Pandi', paint:0xd7dce2,dot:'#eef2f7',grid:-6, lane: 4.3,baseLane:-0.6,
+   aggro:1.08,react:0.16,rough:0.20,cc:0.90}   /* stealth white/silver, 4th slot behind you, right column */
 ];
 function rivalDisplayName(i){
   return CONFIG.ai.USE_ENGLISH_NAMES?CONFIG.ai.namesEnglish[i]:CONFIG.ai.namesTamil[i];
 }
-var GRID_S=-5*SEG_LEN; /* player start: ~24 m behind the line (matches startPose) */
+var GRID_S=-5*SEG_LEN; /* player grid slot: ~27 m behind the line (matches startPose); rivals at +12/+6/-6 m, all behind the line */
 var rivals=[],racePos=3,activeRivals=3,aiClock=0,lastRivalBumpSnd=-9;
 var posNumEl=document.getElementById('posNum'),posShown='';
 var _aiBx=new THREE.Vector3(),_aiBy=new THREE.Vector3(),_aiBz=new THREE.Vector3(),
@@ -3945,7 +4013,7 @@ function updateRivalBadges(){
     if(!r.badge)continue;
     if(!r.active){r.badge.visible=false;continue;}
     /* Rank with 0.7 m hysteresis (aheadMask bit 3 = player, bits 0-2 =
-       rivals): running nose-to-nose in a DUEL the badge holds steady
+       rivals): running nose-to-nose the badge holds steady
        instead of flapping #2/#3 every frame as the totals cross. */
     if(r.badgeRank<0){
       r.aheadMask=0;
@@ -4006,7 +4074,6 @@ RIVAL_DEFS.forEach(function(def,i){
     headGlowMat:null,headSprites:[],headBaseOpacity:0.22,beamMat:null,beamMesh:null,beamBaseOpacity:0.018,
     badge:null,badgeTex:null,badgeMat:null,badgeRank:i+1,
     badgeTexes:null,badgeCanvases:null,badgeNameKey:'',aheadMask:0,
-    duel:0,duelTimer:0,duelCooldown:0,duelSide:1,   /* DUEL state machine */
     rubVel:0,_rubT:0,sparkAcc:0,                    /* soft-rub spring */
     targetSmooth:0,yawVis:0,gapMeters:0,            /* eased target / visual yaw / circular gap */
     /* prev/curr physics poses for render interpolation (boot-allocated);
@@ -4107,7 +4174,7 @@ function poseRival(r){
 function orientRival(r,dt,snap){
   /* Visual yaw: spline heading plus a small eased lean into lane
      movement (laneVel/rub), so the nose sweeps smoothly when a rival
-     shifts across or holds its DUEL lane instead of staying rigidly
+     shifts across for an overtake instead of staying rigidly
      parallel to the centreline and then snapping. Exponentially
      damped, frame-rate independent. Physics/collision keep using the
      pure spline heading. */
@@ -4236,6 +4303,7 @@ function playerProgress(){
   return (Math.max(1,lap)-1)*trackLen+s;
 }
 var gapNumEl=document.getElementById('gapNum'),gapShown='',prevRacePos=3,gapKey=-1e9;
+function ordinal(n){return n===1?'1ST':(n===2?'2ND':(n===3?'3RD':n+'TH'));}
 function updatePositionHud(force){
   var pt=playerProgress(),p=1,aheadGap=1e9,behindGap=1e9;
   for(var i=0;i<rivals.length;i++){
@@ -4249,7 +4317,7 @@ function updatePositionHud(force){
   }
   prevRacePos=p;
   racePos=p;
-  var txt=p+'/'+(activeRivals+1);
+  var txt=ordinal(p)+' / '+(activeRivals+1); /* live standing by total lap progress */
   if(force||txt!==posShown){posShown=txt;if(posNumEl)posNumEl.textContent=txt;}
   /* minimal gap badge: nearest rival ahead (seconds) or behind (metres).
      String built only when the rounded value actually changes — this
@@ -4275,7 +4343,6 @@ function resetRivals(){
     r.speed=0;r.lane=r.def.lane;r.laneVel=0;r.wait=r.def.react;
     r.braking=1;r.wheelSpin=0;r.steerVis=0;r.accelSmooth=0;r.lastBump=-9;
     r.lastPassFx=-9;r.dustAcc=0;r.gapMeters=r.def.grid;
-    r.duel=0;r.duelTimer=0;r.duelCooldown=1.2;r.duelSide=r.def.lane>=0?1:-1;
     r.rubVel=0;r._rubT=0;r.sparkAcc=0;r.targetSmooth=0;
     r.badgeRank=-1;r.aheadMask=0; /* rank re-derived on grid */
     if(r.badge&&r.badgeNameKey!==rivalDisplayName(i))
@@ -4287,7 +4354,7 @@ function resetRivals(){
     r.body.rotation.set(r.bodyPitch,0,r.bodyRoll);r.body.position.y=r.bodyY;
   }
   draftAmount=0;draftActive=false;fovPunch=0;
-  duelAmount=0;duelTargetAmt=0;playerRubVelX=0;playerRubVelZ=0;
+  closeAmount=0;closeTargetAmt=0;playerRubVelX=0;playerRubVelZ=0;
   rivalProx=0;rivalDoppler=0;rivalRoarBoost=0;prevRacePos=3;
 }
 
@@ -4297,22 +4364,30 @@ function resetRivals(){
    cap is continuous in ds (no step when crossing a threshold). */
 function avoidOther(r,otherS,otherLane,otherSpeed){
   var ds=circularGapMeters(otherS,r.s),dl=otherLane-r.lane;
-  if(ds>3.5&&ds<18&&Math.abs(dl)<3.0){ /* same lane ahead (incl. inside 12 m): steer to the clear lane */
+  if(ds>2.5&&ds<18&&Math.abs(dl)<3.0){ /* same lane ahead: steer to the clear lane */
     /* car ahead in my line: shift lane to steer around it */
     var side=r.lane>=otherLane?1:-1;
     var want=otherLane+side*3.15;
     if(want>7.3||want<-7.3)want=otherLane-side*3.15;
     r._laneTarget=Math.max(-7.3,Math.min(7.3,want));
     r._avoidAhead=true;
-    /* closing in: lift smoothly instead of ramming (cap eases down
-       as the gap shrinks, no sudden speed step) */
+    /* closing in while still blocked: lift smoothly instead of
+       ramming. The cap is continuous in ds and falls to the other
+       truck's speed at bumper distance, so a rival never shoves
+       through slower traffic — it waits for its lane to clear,
+       then accelerates past at its own honest pace. */
     if(ds<12&&Math.abs(dl)<2.4){
-      var lift=otherSpeed+Math.max(0.7,(ds-5.5)*0.85)+
+      var lift=otherSpeed+(ds-6.5)*0.85+
         CONFIG.ai.aggression*1.2*r.def.aggro;
-      if(lift<r._lift)r._lift=lift;
+      if(lift<r._lift)r._lift=Math.max(0,lift);
     }
-  }else if(!r._avoidAhead&&ds>=-5.5&&ds<=4.5&&Math.abs(dl)<2.7){
-    r._laneTarget=r.lane; /* side by side: hold your line, no squeezing */
+  }else if(ds>-2&&ds<=2.5&&Math.abs(dl)<2.4){
+    /* right on the bumper, lane not clear yet: match traffic speed,
+       never push through (the solid solver is the last resort) */
+    if(otherSpeed<r._lift)r._lift=Math.max(0,otherSpeed);
+  }else if(!r._avoidAhead&&ds>=-5.5&&ds<=4.5&&
+           Math.abs(dl)>=2.2&&Math.abs(dl)<3.4){
+    r._laneTarget=r.lane; /* genuinely side by side: hold your line, no squeezing */
   }
 }
 
@@ -4369,8 +4444,9 @@ function playBump(intensity){
    (c) NO: the hardcoded radius 1.05 / axle 1.55 was already close
        to the real truck (measured 2.076 x 5.305 m, no extra scale
        is applied to the GLB). Now measured live via Box3 anyway.
-   (d) NO: DUEL already allowed only one rival at a time; kept, and
-       tightened so only the single CLOSEST rival may enter.
+   (d) NO: only one duel rival was allowed at a time. (The duel /
+       rubber-band speed-matching itself was later removed entirely:
+       rivals now race at a fixed honest pace — see updateAI.)
    FIX: true positional separation, 4 solver iterations EVERY fixed
    substep across ALL pairs (player<->rival and rival<->rival),
    never gated by the 0.3 s bump cooldown (that gates sound/sparks
@@ -4427,8 +4503,15 @@ function capsulePen(a,b){
 }
 /* is this car pinned at a barrier on the side the push would move it?
    pushX/pushZ = direction this car would be moved. */
+/* furthest the player centre may ever sit from the centreline:
+   barrier inner face minus half the truck minus a 0.25 m skin, so
+   the body can never clip into, snag on, or wedge behind barrier
+   blocks or posts. COLLIDER.width is the measured world width. */
+function maxSafeLateral(){
+  return WALL-COLLIDER.width*0.5-0.25;
+}
 function solvePinned(c,pushX,pushZ){
-  var lim=c.rival?8.3:(WALL-1.5);
+  var lim=c.rival?8.3:(maxSafeLateral()-0.2);
   if(Math.abs(c.lane)<lim)return false;
   var sgn=c.lane>=0?1:-1;
   return (pushX*c.norX*sgn+pushZ*c.norZ*sgn)>0.25;
@@ -4536,10 +4619,16 @@ function collideRivals(dt){
   }
   /* ---- settle player + rivals back onto the road surface ---- */
   nearestOnTrack();
-  if(Math.abs(lateral)>WALL-0.98){ /* never shoved through a wall */
+  if(Math.abs(lateral)>maxSafeLateral()){ /* never shoved through a wall */
     var sgn=lateral>=0?1:-1;
-    pos.x=_ts.cx+_ts.nx*(WALL-0.98)*sgn;
-    pos.z=_ts.cz+_ts.nz*(WALL-0.98)*sgn;
+    pos.x=_ts.cx+_ts.nx*maxSafeLateral()*sgn;
+    pos.z=_ts.cz+_ts.nz*maxSafeLateral()*sgn;
+    /* tangential slide: cancel only the outward normal velocity,
+       preserve momentum along the barrier */
+    _out.set(_ts.nx*sgn,0,_ts.nz*sgn);
+    var outV=vel.dot(_out);
+    if(outV>0)vel.addScaledVector(_out,-outV);
+    barrierContact=true;
     nearestOnTrack();
   }
   pos.y=_ts.y;
@@ -4563,7 +4652,7 @@ function collideRivals(dt){
    start/finish wrap) and never an unbounded total difference for
    pack behaviour (which let a rival vanish a lap away, then
    reappear from behind like a teleport). Race standing still uses
-   true lap totals; only pack/leash/duel/draft gaps are circular. */
+   true lap totals; only traffic/draft gaps are circular. */
 function wrapSplineS(s){
   return ((s%trackLen)+trackLen)%trackLen;
 }
@@ -4576,73 +4665,31 @@ function circularGapMeters(rivalS,playerS){
 
 /* --- main AI step (fixed 1/60 alongside the player physics) ---
    ONE targetSpeed per rival, built in a single calculation:
-     honest pace (top speed + corner braking)
-     -> elastic pack leash (gap band vs you, smooth ease/boost)
-     -> DUEL speed-match blend (door-to-door)
-     -> traffic lift cap (continuous, safety only)
+     fixed honest pace (top speed + corner braking at that pace)
+     -> traffic lift cap ONLY (a slower truck physically ahead in
+        the same lane; the rival steers into the clear lane and
+        overtakes — player and rivals are treated identically)
    then the target itself is exponentially smoothed and speed moves
-   toward it under capped accel/decel. No controller ever overrides
-   another frame-to-frame, nothing snaps, nothing teleports. */
+   toward it under capped accel/decel. The player's speed, gap and
+   mistakes never enter the pace calculation: no mirroring, no
+   leash, no speed-locking. Nothing snaps, nothing teleports. */
 function updateAI(dt){
   aiClock+=dt;
   var A=CONFIG.ai,pt=playerProgress(),playerSpeed=speed;
-  /* ONLY ONE DUEL, and only the single CLOSEST rival on asphalt may
-     enter it; the other two stay in staggered formation bands. */
-  var closestDuel=-1,closestDuelGap=1e9;
-  for(var ci=0;ci<rivals.length;ci++){
-    if(!rivals[ci].active)continue;
-    var cg=Math.abs(circularGapMeters(rivals[ci].s,pt));
-    if(cg<closestDuelGap&&Math.abs(rivals[ci].lane-lateral)<7.5){
-      closestDuelGap=cg;closestDuel=ci;
-    }
-  }
   for(var i=0;i<rivals.length;i++){
     var r=rivals[i];if(!r.active)continue;
     snapshotRivalPose(r,true); /* prev pose for render interpolation */
     var cfg=A.rivals[i]||A.rivals[0];
-    var top=CONFIG.engine.maxSpeed*A.baseSpeedFactor*cfg.speedFactor;
+    var pace=cfg.pace||0.95;
+    var top=CONFIG.engine.maxSpeed*pace;
     var gapMeters=circularGapMeters(r.s,pt);
     r.gapMeters=gapMeters;
-    /* ---- DUEL state: sustained door-to-door battle ----
-       Trigger: you pull within duelRange m longitudinally on asphalt
-       at racing speed (one duel at a time, per-rival cooldown after).
-       While active, speed + lane targets below blend by r.duel (0..1,
-       exponentially eased in/out) toward matching your speed and
-       holding a parallel carWidth+1.1 m lane gap beside you — the
-       rival stays nose-to-nose for duelDuration seconds instead of
-       snapping past or falling back. Ends early if you drop off
-       track, slow right down, or break clear beyond duelRange+10. */
-    if(r.duelCooldown>0)r.duelCooldown-=dt;
-    if(r.duelTimer>0){
-      r.duelTimer-=dt;
-      if(r.duelTimer<=0||state!=='racing'||offTrack||playerSpeed<8||
-         Math.abs(gapMeters)>A.duelRange+10){
-        r.duelTimer=0;r.duelCooldown=A.duelCooldown;
-      }
-    }else if(i===closestDuel&&state==='racing'&&!offTrack&&playerSpeed>11&&r.speed>9&&
-             Math.abs(playerSpeed-r.speed)<6.5&&
-             r.duelCooldown<=0&&Math.abs(gapMeters)<=A.duelRange&&
-             Math.abs(r.lane-lateral)<7.5){
-      var otherDuel=false;
-      for(var dj=0;dj<rivals.length;dj++)
-        if(dj!==i&&rivals[dj].active&&rivals[dj].duelTimer>0)otherDuel=true;
-      if(!otherDuel){
-        var dLo=A.duelDuration[0],dHi=A.duelDuration[1];
-        r.duelTimer=dLo+Math.random()*Math.max(0,dHi-dLo);
-        /* hold the side the rival is already on; if that side has no
-           room beside you, take the other side — never cross through */
-        r.duelSide=r.lane>=lateral?1:-1;
-        if(lateral+r.duelSide*(A.carWidth+1.1)>7.7)r.duelSide=-1;
-        else if(lateral+r.duelSide*(A.carWidth+1.1)<-7.7)r.duelSide=1;
-      }
-    }
-    var duelOn=r.duelTimer>0;
-    r.duel+=((duelOn?1:0)-r.duel)*(1-Math.exp(-dt*(duelOn?2.4:1.15)));
-    if(!duelOn&&r.duel<0.001)r.duel=0;
-    /* ---- corner braking: curvature lookahead, braking-distance model;
-       Meena corners sharper and brakes crisper (corner/brake factors) */
+    /* ---- corner braking: curvature lookahead, braking-distance
+       model. Corner speed scales with pace (lat ceiling ~ pace^2),
+       so a 91% rival genuinely corners at 91% and a 98.5% rival is
+       beatable by your 17.5 m/s^2 ceiling + trail braking + draft. */
     var curvAhead0=curvAt(r.s+Math.max(10,r.speed*0.75));
-    var latMax=(13.2+A.aggression*4.6)*(0.94+0.10*r.def.aggro)*cfg.cornerFactor;
+    var latMax=A.cornerLatRef*pace*pace;
     var brakeDecel=(8.5+A.aggression*3.5*r.def.aggro)*cfg.brakeFactor;
     var cornerAllowed=1e9;
     for(var li=0;li<AI_LOOK.length;li++){
@@ -4651,122 +4698,38 @@ function updateAI(dt){
       var allowed=Math.sqrt(vc*vc+2*brakeDecel*d);
       if(allowed<cornerAllowed)cornerAllowed=allowed;
     }
-    /* ---- ONE targetSpeed: honest pace -> elastic leash -> DUEL ---- */
+    /* ---- ONE targetSpeed: honest pace, traffic cap only ---- */
     var targetSpeed=Math.min(top,cornerAllowed);
-    var leashScale=3.2/Math.max(0.35,A.rubberBandStrength/0.55);
-    if(state==='racing'&&playerSpeed<6){
-      /* you stopped/slow: rivals crawl at 10-14 instead of lapping
-         away and reappearing from behind */
-      targetSpeed=Math.min(targetSpeed,cfg.stoppedSpeed);
-    }else if(gapMeters>cfg.maxLeadMeters){
-      /* too far ahead: ease smoothly down toward 78% of your speed
-         (floor 12) — the further out, the stronger the ease, so the
-         rival settles just past its band instead of vanishing */
-      var easeFloor=Math.max(12,playerSpeed*0.78);
-      var easeAmt=1-Math.exp(-(gapMeters-cfg.maxLeadMeters)/leashScale);
-      targetSpeed+=(Math.min(targetSpeed,easeFloor)-targetSpeed)*easeAmt;
-    }else if(gapMeters<cfg.minTrailMeters){
-      /* too far behind: boost smoothly toward 124% of your speed
-         (at least 24, at most 115% of top speed, corner-safe) */
-      /* Ahead-band rivals (Velu/Meena) boost only mildly when you
-         close inside their band, so a faster player can still catch
-         and pass them one by one; the rear chaser (Pandi) boosts
-         hard to regain his mirror-pressure band. Smooth speed only. */
-      var boostCap=cfg.minTrailMeters>=0
-        ?Math.min(CONFIG.engine.maxSpeed*1.05,playerSpeed*1.03+2)
-        :Math.min(CONFIG.engine.maxSpeed*1.15,
-                  Math.max(playerSpeed*1.24,24));
-      boostCap=Math.min(boostCap,Math.max(cornerAllowed*1.08,targetSpeed));
-      var boostAmt=1-Math.exp(-(cfg.minTrailMeters-gapMeters)/leashScale);
-      if(boostCap>targetSpeed)
-        targetSpeed+=(boostCap-targetSpeed)*boostAmt;
-    }
-    /* racing line: base lane + apex shift into the bend ahead */
+    /* racing line: base lane + apex shift into the bend ahead.
+       Never mirrors the player's lane. */
     var apex=-Math.sign(curvAhead0)*4.3*Math.min(1,Math.abs(curvAhead0)/0.011);
     r._laneTarget=Math.max(-6.6,Math.min(6.6,r.def.baseLane*0.55+apex));
-    if(cfg.role==='defender'&&gapMeters>0&&gapMeters<22){
-      /* Vega Velu defends: smoothly covers your line within track width */
-      r._laneTarget=Math.max(-6.4,Math.min(6.4,lateral*0.78+r.def.baseLane*0.22));
-    }else if(cfg.role==='chaser'&&gapMeters>-30&&gapMeters<4){
-      /* Puyal Pandi hunts aligned behind your bumper, then blends
-         out to a passing lane as he closes (no lane dart) */
-      var dartAmt=smooth01(-14,-6,gapMeters);
-      var dartLane=Math.max(-6.8,Math.min(6.8,lateral+(lateral>=0?-3.7:3.7)));
-      var huntLane=Math.max(-6.4,Math.min(6.4,lateral));
-      r._laneTarget=huntLane+(dartLane-huntLane)*dartAmt;
-    }
+    /* traffic: any slower truck ahead in my lane (you included,
+       exactly like another rival) makes me steer smoothly into the
+       clear lane and lift only while still blocked behind it.
+       Off-track or in another lane, you do not slow me at all. */
     r._lift=1e9;r._avoidAhead=false;
-    if(r.duel>0.5){
-      /* in a DUEL the speed-match + parallel-gap targets below own
-         this rival vs you — no lift-off or lane dart fighting them */
-    }else if(cfg.role==='chaser'&&gapMeters<0&&gapMeters>-16){
-      /* hunting: hold station behind you instead of ramming; the cap
-         is continuous in the gap, easing down as he closes */
-      var dsP=-gapMeters;
-      if(dsP>4.5&&Math.abs(lateral-r.lane)<2.6)
-        r._lift=playerSpeed+Math.max(0.6,(dsP-5.5)*0.7);
-    }else{
-      avoidOther(r,pt,lateral,playerSpeed);
-    }
+    avoidOther(r,pt,lateral,playerSpeed);
     for(var j=0;j<rivals.length;j++){
       if(j===i||!rivals[j].active)continue;
       avoidOther(r,rivals[j].s,rivals[j].lane,rivals[j].speed);
     }
-    /* Rival-to-rival minimum spacing (minRivalGapMeters): if another
-       rival is ahead within the gap in a similar lane, the trailing
-       rival smoothly eases (lift cap) and shifts lane, so the three
-       trucks stay staggered and never form a roadblock. */
-    var minGap=A.minRivalGapMeters||16;
-    for(var sj=0;sj<rivals.length;sj++){
-      if(sj===i||!rivals[sj].active)continue;
-      var dsR=circularGapMeters(rivals[sj].s,r.s);
-      var dlR=rivals[sj].lane-r.lane;
-      if(dsR>0&&dsR<minGap&&Math.abs(dlR)<3.6){
-        var capS=rivals[sj].speed+Math.max(-3,(dsR-minGap)*0.45);
-        if(capS<r._lift)r._lift=Math.max(6,capS);
-        if(dsR<12&&!r._avoidAhead){
-          var shiftSide=r.lane>=rivals[sj].lane?1:-1;
-          var wantLane=rivals[sj].lane+shiftSide*3.4;
-          if(wantLane>7.3||wantLane<-7.3)wantLane=rivals[sj].lane-shiftSide*3.4;
-          r._laneTarget=Math.max(-7.3,Math.min(7.3,wantLane));
-        }
-      }
-    }
-    if(r.duel>0.001){
-      /* parallel lane hold: clean carWidth+1.1 m gap beside you,
-         blended in/out by r.duel so entry/exit are a smooth ease */
-      var duelLane=Math.max(-7.7,Math.min(7.7,
-        lateral+r.duelSide*(A.carWidth+1.1)));
-      r._laneTarget+=(duelLane-r._laneTarget)*r.duel;
-      /* Speed match: converge the longitudinal gap smoothly toward
-         nose-to-nose. The convergence allowance is larger while the
-         gap is still closing from duelRange, then fades to exactly
-         duelSpeedMatch (+-3%) once you are alongside, so the rival
-         holds station beside you instead of snapping past/falling
-         back. Never beyond safe corner speed. */
-      var rel=Math.max(-4.5,Math.min(4.5,-gapMeters*0.55));
-      var matchCap=Math.abs(playerSpeed)*A.duelSpeedMatch+0.55+
-        Math.max(0,Math.abs(gapMeters)-3)*0.35;
-      var match=Math.max(playerSpeed-matchCap,
-                    Math.min(playerSpeed+matchCap,playerSpeed+rel));
-      match=Math.max(0,Math.min(match,cornerAllowed*1.04,top*1.07));
-      targetSpeed+=(match-targetSpeed)*r.duel;
-    }
-    if(r._lift<targetSpeed)targetSpeed=r._lift; /* traffic safety cap */
-    if(state==='racing'&&r.wait>0){r.wait-=dt;targetSpeed=0;}
+    if(r._lift<targetSpeed)targetSpeed=r._lift; /* blocked-traffic cap */
+    if(state==='racing'&&r.wait>0){r.wait-=dt;targetSpeed=0;} /* grid reaction */
     /* The target itself is exponentially smoothed (fast attack when
-       braking for a corner, gentle when accelerating / leash-easing /
-       speed-matching in a DUEL), then capped accel/decel per
-       personality. Leash easing decelerates gently; only a real
-       corner ahead earns full brakeDecel. */
+       braking for a corner or traffic, gentle when accelerating),
+       then capped accel/decel per personality. Only a real corner
+       ahead earns full brakeDecel. */
     r.targetSmooth+=(targetSpeed-r.targetSmooth)*
       (1-Math.exp(-dt*(targetSpeed<r.targetSmooth?6.0:2.1)));
     var effTarget=r.targetSmooth;
     var speedBefore=r.speed;
     if(r.speed<effTarget){
-      var accel=Math.min(cfg.accel*(1-r.speed/68)+0.85,
-                         6.9*(1-r.speed/64)+0.9);
-      r.speed=Math.min(effTarget,r.speed+Math.max(0.6,accel)*dt);
+      /* same diesel torque curve as your truck, scaled by the
+         rival's accel — no hidden launch/corner-exit advantage */
+      var accel=cfg.accel*
+        Math.pow(Math.max(0,1-r.speed/CONFIG.engine.torqueTop),1.15);
+      r.speed=Math.min(effTarget,r.speed+accel*dt);
     }else{
       var decelCap=(cornerAllowed<r.speed-2)?brakeDecel:4.2;
       var decel=Math.min(decelCap,2.5+(r.speed-effTarget)*0.55);
@@ -4782,18 +4745,14 @@ function updateAI(dt){
     r.accelSmooth+=(((r.speed-speedBefore)/Math.max(dt,0.001))-r.accelSmooth)*
       (1-Math.exp(-dt*5));
     /* Lane movement: laneVel eases toward its desired value with
-       exponential smoothing (never assigned instantly), so defender
-       cover moves, avoidance shifts and DUEL lane holds all sweep
-       across smoothly instead of darting sideways in one step. */
+       exponential smoothing (never assigned instantly), so racing-
+       line, apex and overtaking shifts all sweep across smoothly
+       instead of darting sideways in one step. */
     var laneRate=Math.min(2.9,(0.9+r.speed*0.035)*
       (0.75+A.aggression*0.5)*r.def.aggro);
-    if(cfg.role==='defender')laneRate*=0.82;
-    if(r.duel>0.3)laneRate=Math.max(laneRate,2.1); /* track your lane in a DUEL */
     var laneDesired=Math.max(-laneRate,Math.min(laneRate,
       (r._laneTarget-r.lane)*1.6));
-    var laneK=cfg.role==='defender'?3.6:4.3;
-    if(r.duel>0.3)laneK=Math.max(laneK,4.6);
-    r.laneVel+=(laneDesired-r.laneVel)*(1-Math.exp(-dt*laneK));
+    r.laneVel+=(laneDesired-r.laneVel)*(1-Math.exp(-dt*4.3));
     r.laneVel=Math.max(-laneRate*1.2,Math.min(laneRate*1.2,r.laneVel));
     r.lane=Math.max(-8.4,Math.min(8.4,r.lane+r.laneVel*dt));
     /* advance along the spline; wrap splineT cleanly into [0,1) of
@@ -4809,7 +4768,7 @@ function updateAI(dt){
     if(rivals[si].active)snapshotRivalPose(rivals[si],false);
   /* ---- DRAFT slipstream + proximity drama (circular gaps) ---- */
   var pt2=playerProgress(),draftZone=0;
-  rivalProx=0;rivalDoppler=0;duelTargetAmt=0;
+  rivalProx=0;rivalDoppler=0;closeTargetAmt=0;
   for(var k=0;k<rivals.length;k++){
     var rr=rivals[k];if(!rr.active)continue;
     var ds=circularGapMeters(rr.s,pt2),dl=Math.abs(rr.lane-lateral);
@@ -4821,17 +4780,16 @@ function updateAI(dt){
       rivalProx=prox;
       rivalDoppler=(ds>0?1:-1)*(speed-rr.speed);
     }
+    /* slipstream ONLY while trailing closely behind a rival in
+       roughly the same lane — never a general speed gift */
     if(state==='racing'&&ds>4.5&&ds<A.draftRange&&dl<2.8&&speed>14)
       draftZone=Math.max(draftZone,1-ds/(A.draftRange+6));
-    /* DUEL / close-pass camera swell target: rises with duel blend
-       and plain proximity; the camera damps toward it, so FOV swells
-       +duelFovBoost degrees gently and eases back — no step punch. */
-    if(state==='racing'){
-      if(rr.duel>duelTargetAmt)duelTargetAmt=rr.duel;
-      if(Math.abs(ds)<10&&dl<6){
-        var proxAmt=(1-Math.abs(ds)/10)*0.7;
-        if(proxAmt>duelTargetAmt)duelTargetAmt=proxAmt;
-      }
+    /* close-pass camera swell target: plain proximity only; the
+       camera damps toward it, so FOV swells +closeFovBoost degrees
+       gently and eases back — no step punch. */
+    if(state==='racing'&&Math.abs(ds)<10&&dl<6){
+      var proxAmt=(1-Math.abs(ds)/10)*0.7;
+      if(proxAmt>closeTargetAmt)closeTargetAmt=proxAmt;
     }
     /* close-pass drama: exhaust roar swell + faint smooth shake */
     if(state==='racing'&&Math.abs(ds)<7&&dl>2.3&&dl<5.4&&
@@ -4871,7 +4829,72 @@ function nearestOnTrack(){
   nearIdx=_ts.idx;lateral=_ts.lateral;
   return prev;
 }
+/* start/finish crossing: lap times, lap voice, 3-lap finish podium */
+function checkLapCrossing(prevIdx){
+  if(nearIdx>N*0.42&&nearIdx<N*0.62)passedHalf=true;
+  if(passedHalf&&prevIdx>N-40&&nearIdx<40&&speed>0){
+    passedHalf=false;
+    var lt=lapTimeNow;
+    lapTimes.push(lt);
+    if(bestLap===null||lt<bestLap)bestLap=lt;
+    el('bestTime').textContent=fmt(bestLap);
+    if(lap>=TOTAL_LAPS){finishRace();}
+    else{
+      lap++;lapTimeNow=0;updateLapHud();
+      flash(lap===TOTAL_LAPS?'🏁 FINAL LAP!':'LAP '+lap+' · '+fmt(lt));
+      voiceEvent(lap===TOTAL_LAPS?'final_lap':'lap_2');
+      if(!(voiceOn&&soundOn))beep(1046,0.18);
+    }
+  }
+}
+/* --- automatic Anti-Stuck Recovery: smoothly realign onto the
+   nearest track shoulder, facing forward along the spline tangent,
+   rolling at a gentle speed. Triggered from updateCar when the
+   truck is off-track / at a barrier, barely moving, with a pedal
+   or steering held for >0.8 s. The blend runs inside updateCar so
+   prev->curr interpolation renders it as a smooth nudge, never a
+   teleport sweep. --- */
+function startRecovery(){
+  nearestOnTrack();
+  var sgn=lateral>=0?1:-1;
+  recoverFromX=pos.x;recoverFromZ=pos.z;recoverFromHeading=heading;
+  recoverToX=_ts.cx+_ts.nx*8.4*sgn;   /* nearest shoulder, on asphalt */
+  recoverToZ=_ts.cz+_ts.nz*8.4*sgn;
+  var tangH=Math.atan2(tangents[nearIdx].x,tangents[nearIdx].z);
+  recoverDh=((tangH-heading+Math.PI*3)%(Math.PI*2))-Math.PI;
+  recoverT=0.0001;stuckTimer=0;barrierContact=false;
+  yawRate=0;loadTransfer=0;latGSmooth=0;slipAngleDeg=0;
+  flash('↺ RECOVERED',1400);
+}
 function updateCar(dt){
+  /* --- Anti-Stuck Recovery blend (~0.38 s): ease position + heading
+     onto the shoulder facing the spline tangent, then hand control
+     back rolling forward. Input is ignored for this brief moment;
+     rival collision (updateAI, same substep) still applies. --- */
+  if(recoverT>0){
+    recoverT+=dt/0.38;
+    var rk=Math.min(1,recoverT);
+    var ease=rk*rk*(3-2*rk); /* smoothstep */
+    var prevRecIdx=nearIdx;
+    pos.x=recoverFromX+(recoverToX-recoverFromX)*ease;
+    pos.z=recoverFromZ+(recoverToZ-recoverFromZ)*ease;
+    heading=recoverFromHeading+recoverDh*ease;
+    if(heading>Math.PI)heading-=Math.PI*2;
+    else if(heading<-Math.PI)heading+=Math.PI*2;
+    speed=4+3*ease; /* rolling again by the time control returns */
+    vel.set(Math.sin(heading)*speed,0,Math.cos(heading)*speed);
+    yawRate=0;steer=0;steerCurve=0;steerAngle=0;driftAmt=0;slipNow=0;
+    steerVis*=Math.exp(-dt*8);accelSmooth*=Math.exp(-dt*5);
+    bodyRoll*=Math.exp(-dt*6);bodyPitch*=Math.exp(-dt*6);
+    nearestOnTrack();pos.y=_ts.y;
+    offTrack=Math.abs(lateral)>ROAD_HALF+0.9;
+    onKerb=!offTrack&&Math.abs(lateral)>ROAD_HALF-0.25;
+    checkLapCrossing(prevRecIdx);
+    orientCar(dt,false);
+    wheelSpin-=speed*dt/0.38;
+    if(rk>=1)recoverT=0;
+    return;
+  }
   /* --- steering input: smooth ramp in, brisk weighted self-centre
          out, then a PROGRESSIVE S-curve on the ramped value. The raw
          ramp (steer) still reaches full lock on a hold, but the curve
@@ -4917,7 +4940,12 @@ function updateCar(dt){
   /* --- brakes / reverse --- */
   if(input.brake){
     if(vF>0.5)vF-=CONFIG.engine.brake*dt;               /* firm, weight-transfer braking */
-    else vF=Math.max(MAX_REV,vF-CONFIG.engine.reverseAccel*dt);
+    else{ /* instant reverse gear, stronger off-track / at a barrier
+             so holding Brake always backs you out of trouble */
+      var revAcc=CONFIG.engine.reverseAccel*
+        ((offTrack||barrierContact)?1.3:1);
+      vF=Math.max(MAX_REV,vF-revAcc*dt);
+    }
   }
   /* --- slope gravity: the y:+18 -> -14 dive surges, the climb back up
          feels weighted. slopePitch>0 uphill (from the surface gradient
@@ -4927,10 +4955,10 @@ function updateCar(dt){
   vF+=-Math.sin(slopePitch)*CONFIG.car.slopeGravity*dt;
   /* --- drag: aero + rolling; grass drags hard --- */
   vF-=0.00045*vF*Math.abs(vF)*dt;
-  var roll=offTrack?3.1:(onKerb?0.55:0.28);
+  var roll=offTrack?1.6:(onKerb?0.55:0.28); /* grass slows you, never traps you */
   if(!input.gas||offTrack)
     vF-=Math.sign(vF)*Math.min(Math.abs(vF),roll*dt);
-  if(offTrack)vF-=vF*0.30*dt;
+  if(offTrack)vF-=vF*0.18*dt;
   /* DRAFT slingshot: tucked behind a rival, the slipstream adds a
      gradually-built shove + top-speed bonus so you reel them in and
      slingshot past (draftAmount is built in updateAI). */
@@ -5001,6 +5029,19 @@ function updateCar(dt){
       if(Math.abs(yawTarget)<floorYaw)yawTarget=Math.sign(steerCurve)*floorYaw;
     }
   }
+  /* --- MINIMUM ESCAPE TURN RATE: off-track or against a barrier at
+     walking pace the bicycle model gives ~no yaw, which used to
+     trap the truck nose-into-the-wall. Guarantee a pivot rate
+     (CONFIG.car.minEscapeTurnRate) scaled by steering held, fading
+     out by ~25 km/h where normal steering takes over, so the nose
+     can always be swung back onto the asphalt. Sign flips in
+     reverse, like a real truck. --- */
+  if((offTrack||barrierContact)&&steerCurve!==0&&Math.abs(vF)<7){
+    var escRate=CONFIG.car.minEscapeTurnRate*Math.abs(steerCurve)*
+      (1-Math.abs(vF)/7*0.55);
+    var escSign=Math.sign(steerCurve)*(vF<-0.3?-1:1);
+    if(Math.abs(yawTarget)<escRate)yawTarget=escSign*escRate;
+  }
   /* --- HEAVY MASS INERTIA: building yaw (turning in harder) answers
          through the truck's angular inertia — weighty, planted, no
          toy-box rotation. Unwinding or counter-steering answers
@@ -5069,63 +5110,70 @@ function updateCar(dt){
   if(onKerb&&Math.abs(vF)>9)hapticPulse(6,false);
 
   var prevIdx=nearestOnTrack();
-  /* --- barrier: shallow brush glances/slides along the wall; a hard
-         hit still costs real speed + thud + kick. The clamp slides
-         along the projected centreline point (_ts.cx/cz + interpolated
-         normal) so longitudinal position is preserved — the old clamp
-         snapped pos to the nearest spline SAMPLE point, teleporting
-         the truck up to half a segment (~3 m) forward/backward on
-         every brush. Speed cost/thud/shake fire only on a real hit
-         (impact>1.6): the old code multiplied vel by 0.93 EVERY
-         substep of a scrape while throttle fought back — judder. --- */
-  if(Math.abs(lateral)>WALL-0.95){
-    var sgn=Math.sign(lateral);
-    pos.x=_ts.cx+_ts.nx*(WALL-0.98)*sgn;
-    pos.z=_ts.cz+_ts.nz*(WALL-0.98)*sgn;
+  /* --- BARRIER: never clip, never wedge, never dead-stop ---
+     The centre is clamped strictly inside the barrier inner face:
+     |lateral| <= maxSafeLateral = WALL - carHalfWidth - 0.25, then
+     nudged a further 0.04 m inward so contact releases cleanly.
+     The clamp slides along the projected centreline point
+     (_ts.cx/cz + interpolated normal) so longitudinal position is
+     preserved — no sample-point snapping, no teleport judder.
+     Resolution is clean tangential sliding: ONLY the outward
+     normal velocity component is removed; tangential momentum is
+     preserved in full (no keep-multiplier dead-stop), and the nose
+     eases parallel to the wall at a rate limit. Thud/shake/haptics
+     fire only on a genuine hit (impact>2.5). Combined with the
+     escape turn rate + Anti-Stuck Recovery below, the truck can
+     always drive away from any barrier contact. --- */
+  barrierContact=false;
+  var maxSafe=maxSafeLateral();
+  if(Math.abs(lateral)>maxSafe){
+    barrierContact=true;
+    var sgn=lateral>=0?1:-1;
+    var clampLat=(maxSafe-0.04)*sgn; /* clamp + gentle inward push */
+    pos.x=_ts.cx+_ts.nx*clampLat;
+    pos.z=_ts.cz+_ts.nz*clampLat;
     _out.set(_ts.nx*sgn,0,_ts.nz*sgn);
     var impact=vel.dot(_out);
-    if(impact>0){
-      vel.addScaledVector(_out,-impact);        /* cancel into-wall motion only */
+    if(impact>0)
+      vel.addScaledVector(_out,-impact); /* tangential momentum kept */
+    if(impact>2.5){
+      playThud(Math.min(1,impact/11));
+      hapticPulse(Math.min(45,16+impact*2.5),true); /* wall thud */
+    }
+    if(impact>3.5&&!REDUCED_MOTION){
+      shake=Math.max(shake,Math.min(0.55,impact*0.035));
+      suspVelY+=impact*0.014;pitchVel+=impact*0.006;
+    }
+    /* ease the nose parallel to the wall while it points outward */
+    var noseOut=Math.sin(heading)*_out.x+Math.cos(heading)*_out.z;
+    if(noseOut>0.02){
       var tangH=Math.atan2(tangents[nearIdx].x,tangents[nearIdx].z);
       var dh=((tangH-heading+Math.PI*3)%(Math.PI*2))-Math.PI;
-      if(impact>1.6){                           /* genuine hit */
-        var keep=impact>7?0.62:(impact>3.5?0.82:0.93);
-        vel.multiplyScalar(keep);
-        if(impact>2.5){
-          playThud(Math.min(1,impact/11));
-          hapticPulse(Math.min(45,16+impact*2.5),true); /* wall thud */
-        }
-        if(impact>3.5&&!REDUCED_MOTION){
-          shake=Math.max(shake,Math.min(0.55,impact*0.035));
-          suspVelY+=impact*0.014;pitchVel+=impact*0.006;
-        }
-        heading+=dh*(impact>3.5?0.16:0.22);     /* ease parallel to wall */
-        yawRate*=(impact>3.5?0.4:0.75);
-      }else{                                    /* shallow scrape: slide */
-        heading+=dh*(1-Math.exp(-dt*2.2));      /* rate-limited, no yank */
-        vel.multiplyScalar(Math.exp(-0.25*dt)); /* whisper of scrub only */
-      }
+      heading+=dh*(1-Math.exp(-dt*(impact>3.5?3.2:2.2)));
+      if(impact>3.5)yawRate*=0.55;
     }
     _f.set(Math.sin(heading),0,Math.cos(heading));
     speed=vel.dot(_f);
     nearestOnTrack();
   }
-  /* lap logic */
-  if(nearIdx>N*0.42&&nearIdx<N*0.62)passedHalf=true;
-  if(passedHalf&&prevIdx>N-40&&nearIdx<40&&speed>0){
-    passedHalf=false;
-    var lt=lapTimeNow;
-    lapTimes.push(lt);
-    if(bestLap===null||lt<bestLap)bestLap=lt;
-    el('bestTime').textContent=fmt(bestLap);
-    if(lap>=TOTAL_LAPS){finishRace();}
-    else{
-      lap++;lapTimeNow=0;updateLapHud();
-      flash(lap===TOTAL_LAPS?'🏁 FINAL LAP!':'LAP '+lap+' · '+fmt(lt));
-      voiceEvent(lap===TOTAL_LAPS?'final_lap':'lap_2');
-      if(!(voiceOn&&soundOn))beep(1046,0.18);
-    }
+  /* --- ANTI-STUCK detection: off-track or touching a barrier,
+     barely moving (<4 m/s), holding throttle/steer/reverse for
+     more than 0.8 s -> automatic recovery onto the shoulder.
+     Moving again or back on asphalt resets the timer fast, so
+     normal slow cornering / grass excursions never trigger it. --- */
+  offTrack=Math.abs(lateral)>ROAD_HALF+0.9;
+  onKerb=!offTrack&&Math.abs(lateral)>ROAD_HALF-0.25;
+  var trying=input.gas||input.brake||input.left||input.right;
+  var velMag=Math.sqrt(vel.x*vel.x+vel.z*vel.z);
+  if(state==='racing'&&recoverT<=0&&(offTrack||barrierContact)&&
+     velMag<4&&trying){
+    stuckTimer+=dt;
+    if(stuckTimer>0.8)startRecovery();
+  }else{
+    stuckTimer=Math.max(0,stuckTimer-dt*2);
   }
+  /* lap logic (shared with the recovery blend) */
+  checkLapCrossing(prevIdx);
 
   pos.y=_ts.y;   /* chassis sits exactly on the sampled road surface */
   orientCar(dt,false); /* physics quaternion; visual blended by frame loop */
@@ -5175,15 +5223,15 @@ function updateCamera(dt){
   var camLerp=C.cameraLerp||5.5; /* master damping rate, CONFIG.camera */
   var sf=Math.min(1,Math.abs(speed)/MAX_SPEED);
   /* dynamic FOV: 57deg at rest -> 73deg at top speed, plus a gentle
-     duelFovBoost swell while running door-to-door. duelAmount eases
+     closeFovBoost swell while running door-to-door. closeAmount eases
      toward its target and camFov eases toward fovT, both with
      frame-rate-independent exponential damping — zero abrupt kicks.
      camBack() pulls the camera closer by the tan(fov/2) ratio, so the
      truck stays the same size on screen. Projection matrix only
      updates when FOV moved more than 0.05 deg. */
-  duelAmount+=(duelTargetAmt-duelAmount)*(1-Math.exp(-dt*camLerp*0.34));
-  if(Math.abs(duelAmount-duelTargetAmt)<0.001)duelAmount=duelTargetAmt;
-  fovPunch=duelAmount; /* kept in sync for any external readers */
+  closeAmount+=(closeTargetAmt-closeAmount)*(1-Math.exp(-dt*camLerp*0.34));
+  if(Math.abs(closeAmount-closeTargetAmt)<0.001)closeAmount=closeTargetAmt;
+  fovPunch=closeAmount; /* kept in sync for any external readers */
   /* EXCLUSIVE camera branch: ONLY the active camera runs this frame.
      Chase smoothing must never run in the same frame as the cockpit
      camera (it would overwrite the driver-eye position/quaternion). */
@@ -5199,7 +5247,7 @@ function updateCockpitCamera(dt,C,camLerp,sf){
        updates only past 0.05 deg. Zero allocation. --- */
     var rm=REDUCED_MOTION?0.25:1;
     var ckFovT=C.cockpitFovRest+(C.cockpitFovTop-C.cockpitFovRest)*
-      Math.pow(sf,1.15)+(REDUCED_MOTION?0:duelAmount*C.duelFovBoost*0.5);
+      Math.pow(sf,1.15)+(REDUCED_MOTION?0:closeAmount*C.closeFovBoost*0.5);
     camFov+=(ckFovT-camFov)*(1-Math.exp(-dt*camLerp*0.46));
     if(Math.abs(camera.fov-camFov)>0.05){
       camera.fov=camFov;camera.updateProjectionMatrix();
@@ -5251,7 +5299,7 @@ function updateCockpitCamera(dt,C,camLerp,sf){
 }
 function updateChaseCamera(dt,C,camLerp,sf){
   var fovT=C.fovRest+(C.fovTop-C.fovRest)*Math.pow(sf,1.15)+
-    (REDUCED_MOTION?0:duelAmount*C.duelFovBoost);
+    (REDUCED_MOTION?0:closeAmount*C.closeFovBoost);
   camFov+=(fovT-camFov)*(1-Math.exp(-dt*camLerp*0.46));
   if(Math.abs(camera.fov-camFov)>0.05){
     camera.fov=camFov;camera.updateProjectionMatrix();
